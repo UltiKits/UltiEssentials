@@ -1,9 +1,11 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.service.OwnTeleports;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
-import org.bukkit.Bukkit;
+import com.ultikits.ultitools.scheduling.Scheduler;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -35,6 +37,9 @@ public class WildCommand extends BaseEssentialsCommand {
 
     private final EssentialsConfig config;
 
+    @Autowired
+    private Scheduler scheduler;
+
     public WildCommand(EssentialsConfig config) {
         this.config = config;
     }
@@ -47,7 +52,7 @@ public class WildCommand extends BaseEssentialsCommand {
     @CmdCD(config = EssentialsConfig.class, key = "features.wild.cooldown")
     public void wildTeleport(@CmdSender Player player) {
         if (!config.isWildEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
@@ -59,11 +64,11 @@ public class WildCommand extends BaseEssentialsCommand {
         // not their relationship, so a misconfigured server could otherwise reach
         // RANDOM.nextInt(maxRange - minRange) with a non-positive bound and throw.
         if (minRange >= maxRange) {
-            player.sendMessage(i18n("essentials.wild.misconfigured"));
+            messages.send(player, messages.key("essentials.wild.misconfigured"));
             return;
         }
 
-        player.sendMessage(i18n("essentials.wild.searching"));
+        messages.send(player, messages.key("essentials.wild.searching"));
 
         Location origin = player.getLocation();
         tryLocation(player, world, origin.getX(), origin.getZ(), minRange, maxRange, 0, GENERATION.get());
@@ -91,7 +96,7 @@ public class WildCommand extends BaseEssentialsCommand {
             return;
         }
         if (attempt >= MAX_ATTEMPTS) {
-            player.sendMessage(i18n("essentials.wild.no_safe_location"));
+            messages.send(player, messages.key("essentials.wild.no_safe_location"));
             return;
         }
         int range = minRange + RANDOM.nextInt(maxRange - minRange);
@@ -103,7 +108,7 @@ public class WildCommand extends BaseEssentialsCommand {
             if (generation != GENERATION.get()) {
                 return;
             }
-            Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugin("UltiTools"), () -> {
+            scheduler.entity(player).run(() -> {
                 if (generation != GENERATION.get() || !player.isOnline()) {
                     return;
                 }
@@ -114,8 +119,7 @@ public class WildCommand extends BaseEssentialsCommand {
                         OwnTeleports.teleport(player, target);
                         // Report where the player lands -- the destination's own block position,
                         // feet included -- not the ground block below it (UltiKits/UltiEssentials#33).
-                        player.sendMessage(String.format(i18n("essentials.wild.success"),
-                                target.getBlockX(), target.getBlockY(), target.getBlockZ()));
+                        messages.send(player, messages.key("essentials.wild.success"), Arg.number("x", target.getBlockX()), Arg.number("y", target.getBlockY()), Arg.number("z", target.getBlockZ()));
                         return;
                     }
                 }
@@ -155,6 +159,6 @@ public class WildCommand extends BaseEssentialsCommand {
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.wild"));
+        messages.send(sender, messages.key("essentials.help.wild"));
     }
 }

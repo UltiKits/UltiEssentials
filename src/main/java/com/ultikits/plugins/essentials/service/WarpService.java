@@ -3,7 +3,10 @@ package com.ultikits.plugins.essentials.service;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.WarpData;
 import com.ultikits.plugins.essentials.enums.TeleportResult;
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.interfaces.DataOperator;
@@ -11,7 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 import com.ultikits.ultitools.annotations.PostConstruct;
 import java.util.*;
 
@@ -29,6 +32,9 @@ public class WarpService {
 
     @Autowired
     private UltiToolsPlugin plugin;
+
+    @Autowired
+    private Messages messages;
 
     @Autowired
     private EssentialsConfig config;
@@ -162,7 +168,7 @@ public class WarpService {
         }
         warpOperator.delById(warp.getId());
         if (getWarp(normalizedName) != null) {
-            log.error(plugin.i18n("essentials.log.warp_delete_not_applied"), normalizedName, warp.getId());
+            log.error(MessageText.fallback(messages, "essentials.log.warp_delete_not_applied", Arg.string("warp", String.valueOf(normalizedName)), Arg.string("record", String.valueOf(warp.getId()))));
             return DeleteResult.FAILED;
         }
         return DeleteResult.REMOVED;

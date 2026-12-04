@@ -3,7 +3,10 @@ package com.ultikits.plugins.essentials.service;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.HomeData;
 import com.ultikits.plugins.essentials.enums.TeleportResult;
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.interfaces.DataOperator;
@@ -11,7 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 import com.ultikits.ultitools.annotations.PostConstruct;
 import java.util.*;
 
@@ -29,6 +32,9 @@ public class HomeService {
 
     @Autowired
     private UltiToolsPlugin plugin;
+
+    @Autowired
+    private Messages messages;
 
     @Autowired
     private EssentialsConfig config;
@@ -137,12 +143,14 @@ public class HomeService {
             try {
                 homeOperator.update(existingHome);
             } catch (IllegalAccessException e) {
-                log.error(plugin.i18n("essentials.log.home_update_failed"), e);
+                log.error(MessageText.fallback(messages, "essentials.log.home_update_failed"), e);
             }
             HomeData stored = getHome(playerUuid, normalizedName);
             if (stored == null || !storesTheSamePlaceAs(stored, target)) {
-                log.error(plugin.i18n("essentials.log.home_move_not_stored"), normalizedName, playerUuid,
-                        stored == null ? plugin.i18n("essentials.log.home_absent") : describe(stored), describe(target));
+                log.error(MessageText.fallback(messages, "essentials.log.home_move_not_stored",
+                        Arg.string("home", normalizedName), Arg.string("player", playerUuid.toString()),
+                        Arg.string("stored", stored == null ? MessageText.fallback(messages, "essentials.log.home_absent") : describe(stored)),
+                        Arg.string("intended", describe(target))));
                 return SetHomeResult.FAILED;
             }
             return SetHomeResult.UPDATED;
@@ -198,7 +206,7 @@ public class HomeService {
         }
         homeOperator.delById(home.getId());
         if (getHome(playerUuid, normalizedName) != null) {
-            log.error(plugin.i18n("essentials.log.home_delete_not_applied"), normalizedName, playerUuid, home.getId());
+            log.error(MessageText.fallback(messages, "essentials.log.home_delete_not_applied", Arg.string("home", String.valueOf(normalizedName)), Arg.string("player", String.valueOf(playerUuid)), Arg.string("record", String.valueOf(home.getId()))));
             return DeleteResult.FAILED;
         }
         return DeleteResult.REMOVED;

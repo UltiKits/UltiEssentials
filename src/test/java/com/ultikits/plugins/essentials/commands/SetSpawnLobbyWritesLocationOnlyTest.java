@@ -1,23 +1,24 @@
 package com.ultikits.plugins.essentials.commands;
 
-import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.LobbyConfig;
 import com.ultikits.plugins.essentials.config.SpawnConfig;
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
 import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.ConfigEntity;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.mockito.ArgumentCaptor;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.io.File;
 import java.io.IOException;
@@ -27,13 +28,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.UUID;
-import java.util.function.Supplier;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 /**
  * {@code /setspawn} and {@code /setlobby} write exactly the six location settings the operator's command
@@ -47,30 +44,44 @@ import static org.mockito.Mockito.when;
  * 设置出生点/主城只写六个坐标项：其他手改内容逐字节保留；被拒绝时告知未保存及原因，并撤回内存中的修改。
  */
 @DisplayName("/setspawn and /setlobby write only the six location settings (UltiEssentials#72)")
+@UltiToolsTest(UltiEssentials.class)
 class SetSpawnLobbyWritesLocationOnlyTest {
 
     private static final List<String> LOCATION_KEYS = Arrays.asList("world", "x", "y", "z", "yaw", "pitch");
 
-    @TempDir
-    Path tempDir;
-
-    private EssentialsConfig config;
-    private Player player;
-    /** Held here because a {@link Location} keeps its world only weakly. */
-    private World nether;
+    @Autowired
+    private UltiEssentials module;
+    @Autowired
+    private SpawnConfig spawn;
+    @Autowired
+    private LobbyConfig lobby;
+    @Autowired
+    private Messages messages;
+    private byte[] originalSpawn;
+    private byte[] originalLobby;
+    private PlayerMock player;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        config = new EssentialsConfig();
-        player = EssentialsTestHelper.createMockPlayer("Steve", UUID.randomUUID());
-        nether = EssentialsTestHelper.createMockWorld("world_nether");
-        when(player.getLocation()).thenReturn(new Location(nether, 12.5, 70.0, -3.25, 90.0f, 15.0f));
+    void setUp(ServerMock server) throws Exception {
+        originalSpawn = Files.readAllBytes(file(spawn).toPath());
+        originalLobby = Files.readAllBytes(file(lobby).toPath());
+        World nether = server.getWorld("world_nether");
+        if (nether == null) {
+            nether = server.addSimpleWorld("world_nether");
+        }
+        player = server.addPlayer();
+        player.setOp(true);
+        player.setLocale(Locale.ENGLISH);
+        assertThat(player.teleport(new Location(nether, 12.5, 70.0, -3.25, 90.0f, 15.0f))).isTrue();
+        while (player.nextComponentMessage() != null) { }
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+        player.disconnect();
+        Files.write(file(spawn).toPath(), originalSpawn);
+        Files.write(file(lobby).toPath(), originalLobby);
+        module.reloadSelf();
     }
 
     // ==================== /setspawn ====================
@@ -78,12 +89,11 @@ class SetSpawnLobbyWritesLocationOnlyTest {
     @Test
     @DisplayName("a hand edit of another spawn setting made while the server runs stays, and only the location lines change")
     void aHandEditOfAnotherSpawnSettingStays() throws Exception {
-        SpawnConfig spawn = load(SpawnConfig::new);
         String edited = edit(spawn, "teleport-on-respawn: true", "teleport-on-respawn: false");
 
-        setSpawn(spawn);
+        assertThat(player.performCommand("setspawn")).isTrue();
 
-        verify(player).sendMessage(CatalogueText.text("zh", "essentials.spawn.set"));
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.spawn.set"));
         String after = read(spawn);
         assertOnlyLocationLinesChanged(edited, after);
         YamlConfiguration onDisk = YamlConfiguration.loadConfiguration(file(spawn));
@@ -94,12 +104,11 @@ class SetSpawnLobbyWritesLocationOnlyTest {
     @Test
     @DisplayName("a location setting edited by hand since the load is replaced by the command's: all six are written")
     void theCommandWritesAllSixLocationSettings() throws Exception {
-        SpawnConfig spawn = load(SpawnConfig::new);
         String edited = edit(spawn, "x: 0.0", "x: 123.0");
 
-        setSpawn(spawn);
+        assertThat(player.performCommand("setspawn")).isTrue();
 
-        verify(player).sendMessage(CatalogueText.text("zh", "essentials.spawn.set"));
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.spawn.set"));
         assertOnlyLocationLinesChanged(edited, read(spawn));
         assertLocation(YamlConfiguration.loadConfiguration(file(spawn)), "spawn");
     }
@@ -107,24 +116,18 @@ class SetSpawnLobbyWritesLocationOnlyTest {
     @Test
     @DisplayName("a refused write leaves the file as it is, says the spawn was not saved and why, and puts the old spawn back")
     void aRefusedWriteIsReportedAndRolledBack() throws Exception {
-        SpawnConfig spawn = load(SpawnConfig::new);
         String anchored = edit(spawn, "teleport-on-first-join: true", "teleport-on-first-join: &on true")
                 .replace("teleport-on-respawn: true", "teleport-on-respawn: *on");
         Files.write(file(spawn).toPath(), anchored.getBytes(StandardCharsets.UTF_8));
 
-        setSpawn(spawn);
+        assertThat(player.performCommand("setspawn")).isTrue();
 
         assertThat(read(spawn)).isEqualTo(anchored);
         // The running spawn is the one the file holds, not the one the command tried to set.
         assertThat(spawn.getWorld()).isEqualTo("world");
         assertThat(Arrays.asList(spawn.getX(), spawn.getY(), spawn.getZ(), spawn.getYaw(), spawn.getPitch()))
                 .containsExactly(0.0, 64.0, 0.0, 0.0, 0.0);
-        ArgumentCaptor<String> reply = ArgumentCaptor.forClass(String.class);
-        verify(player).sendMessage(reply.capture());
-        assertThat(reply.getValue())
-                .isNotEqualTo(CatalogueText.text("zh", "essentials.spawn.set"))
-                .contains("anchors")
-                .startsWith(CatalogueText.text("zh", "essentials.spawn.not_saved").split("%s")[0]);
+        assertRefusal("Spawn point not saved:", "The spawn point is unchanged");
     }
 
     // ==================== /setlobby ====================
@@ -132,12 +135,11 @@ class SetSpawnLobbyWritesLocationOnlyTest {
     @Test
     @DisplayName("/setlobby writes all six lobby settings, the one edited by hand included, and nothing else changes")
     void setLobbyWritesTheSixLocationSettings() throws Exception {
-        LobbyConfig lobby = load(LobbyConfig::new);
         String edited = edit(lobby, "y: 64.0", "y: 80.0");
 
-        setLobby(lobby);
+        assertThat(player.performCommand("setlobby")).isTrue();
 
-        verify(player).sendMessage(CatalogueText.text("zh", "essentials.lobby.set"));
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.lobby.set"));
         assertOnlyLocationLinesChanged(edited, read(lobby));
         assertLocation(YamlConfiguration.loadConfiguration(file(lobby)), "lobby");
     }
@@ -145,36 +147,26 @@ class SetSpawnLobbyWritesLocationOnlyTest {
     @Test
     @DisplayName("a refused /setlobby leaves the file as it is, says the lobby was not saved, and puts the old lobby back")
     void aRefusedSetLobbyIsReportedAndRolledBack() throws Exception {
-        LobbyConfig lobby = load(LobbyConfig::new);
         String anchored = edit(lobby, "x: 0.0", "x: &zero 0.0").replace("z: 0.0", "z: *zero");
         Files.write(file(lobby).toPath(), anchored.getBytes(StandardCharsets.UTF_8));
 
-        setLobby(lobby);
+        assertThat(player.performCommand("setlobby")).isTrue();
 
         assertThat(read(lobby)).isEqualTo(anchored);
         assertThat(lobby.getWorld()).isEqualTo("world");
         assertThat(Arrays.asList(lobby.getX(), lobby.getY(), lobby.getZ(), lobby.getYaw(), lobby.getPitch()))
                 .containsExactly(0.0, 64.0, 0.0, 0.0, 0.0);
-        ArgumentCaptor<String> reply = ArgumentCaptor.forClass(String.class);
-        verify(player).sendMessage(reply.capture());
-        assertThat(reply.getValue())
-                .isNotEqualTo(CatalogueText.text("zh", "essentials.lobby.set"))
-                .contains("anchors")
-                .startsWith(CatalogueText.text("zh", "essentials.lobby.not_saved").split("%s")[0]);
+        assertRefusal("Lobby not saved:", "The lobby is unchanged");
     }
 
     // ==================== helpers ====================
 
-    private void setSpawn(SpawnConfig spawn) throws Exception {
-        SetSpawnCommand command = new SetSpawnCommand(config, spawn);
-        EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-        command.setSpawn(player);
-    }
-
-    private void setLobby(LobbyConfig lobby) throws Exception {
-        SetLobbyCommand command = new SetLobbyCommand(config, lobby);
-        EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-        command.setLobby(player);
+    private void assertRefusal(String prefix, String unchanged) {
+        var reply = player.nextComponentMessage();
+        assertThat(reply).isNotNull();
+        assertThat(PlainTextComponentSerializer.plainText().serialize(reply))
+                .startsWith(prefix).contains("anchors", unchanged);
+        assertThat(player.nextComponentMessage()).isNull();
     }
 
     /** The six location settings hold the player's location. */
@@ -230,31 +222,6 @@ class SetSpawnLobbyWritesLocationOnlyTest {
     }
 
     private File file(AbstractConfigEntity entity) {
-        return new File(tempDir.toFile(), entity.getClass().getAnnotation(ConfigEntity.class).value());
-    }
-
-    /** Loads one configuration through the framework's real {@code init} on a fresh file under {@code language: en}. */
-    @SuppressWarnings("unchecked")
-    private <T extends AbstractConfigEntity> T load(Supplier<T> config) throws IOException {
-        final org.mockito.stubbing.Answer<String> text = CatalogueText.answer("en");
-        // getConfigFile is protected final, so it is answered by name rather than stubbed.
-        UltiToolsPlugin plugin = mock(com.ultikits.plugins.essentials.UltiEssentials.class, invocation -> {
-            switch (invocation.getMethod().getName()) {
-                case "i18n":
-                    return text.answer(invocation);
-                case "getPluginName":
-                    return "UltiEssentials";
-                case "getConfigFile":
-                    return new File(tempDir.toFile(), invocation.<String>getArgument(0));
-                case "shippedCatalogueTexts":
-                    return invocation.callRealMethod();
-                default:
-                    return org.mockito.Answers.RETURNS_DEFAULTS.answer(invocation);
-            }
-        });
-        T entity = config.get();
-        Files.createDirectories(file(entity).getParentFile().toPath());
-        entity.init(plugin);
-        return entity;
+        return Path.of(module.getResourceFolderPath(), entity.getClass().getAnnotation(ConfigEntity.class).value()).toFile();
     }
 }

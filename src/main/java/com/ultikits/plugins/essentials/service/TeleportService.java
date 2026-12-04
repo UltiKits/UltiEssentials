@@ -1,17 +1,16 @@
 package com.ultikits.plugins.essentials.service;
 
 import com.ultikits.plugins.essentials.enums.TeleportResult;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
-import com.ultikits.ultitools.annotations.PostConstruct;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.Ticks;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.annotations.Service;
 import lombok.extern.slf4j.Slf4j;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Map;
 import java.util.Objects;
@@ -33,26 +32,23 @@ import java.util.function.Consumer;
 public class TeleportService {
 
     @Autowired
-    private UltiToolsPlugin plugin;
+    private Messages messages;
 
-    private Plugin bukkitPlugin;
+    @Autowired
+    private Scheduler scheduler;
 
     /**
      * Players currently in a teleport warmup.
-     * Key: Player UUID, Value: BukkitTask for the warmup
+     * Key: Player UUID, Value: TaskHandle for the warmup
      */
-    private final Map<UUID, BukkitTask> pendingTeleports = new ConcurrentHashMap<>();
-    
+    private final Map<UUID, TaskHandle> pendingTeleports = new ConcurrentHashMap<>();
+
     /**
      * Start locations for movement detection.
      * Key: Player UUID, Value: Location when teleport started
      */
     private final Map<UUID, Location> teleportStartLocations = new ConcurrentHashMap<>();
-    
-    @PostConstruct
-    public void init() {
-        this.bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
-    }
+
 
     /**
      * Teleports a player to a location with optional warmup.
@@ -66,7 +62,7 @@ public class TeleportService {
     public TeleportResult teleport(Player player, Location target, int warmupSeconds, boolean cancelOnMove) {
         return teleport(player, target, warmupSeconds, cancelOnMove, null, null);
     }
-    
+
     /**
      * Teleports a player to a location with optional warmup and callbacks.
      *
@@ -81,12 +77,12 @@ public class TeleportService {
     public TeleportResult teleport(Player player, Location target, int warmupSeconds, boolean cancelOnMove,
                                    Consumer<Player> onSuccess, Consumer<Player> onCancel) {
         UUID uuid = player.getUniqueId();
-        
+
         // Check if already teleporting
         if (pendingTeleports.containsKey(uuid)) {
             return TeleportResult.ALREADY_TELEPORTING;
         }
-        
+
         // Instant teleport if no warmup
         if (warmupSeconds <= 0) {
             OwnTeleports.teleport(player, target);
@@ -95,83 +91,79 @@ public class TeleportService {
             }
             return TeleportResult.SUCCESS;
         }
-        
+
         // Start warmup teleport
         return startWarmupTeleport(player, target, warmupSeconds, cancelOnMove, onSuccess, onCancel);
     }
-    
+
     /**
      * Starts a warmup teleport with countdown.
      */
     private TeleportResult startWarmupTeleport(Player player, Location target, int warmupSeconds,
-                                               boolean cancelOnMove, Consumer<Player> onSuccess, 
+                                               boolean cancelOnMove, Consumer<Player> onSuccess,
                                                Consumer<Player> onCancel) {
         UUID uuid = player.getUniqueId();
-        
+
         // Store start location for movement detection
         teleportStartLocations.put(uuid, player.getLocation().clone());
-        
-        BukkitTask task = new BukkitRunnable() {
-            int countdown = warmupSeconds;
-            
-            @Override
-            public void run() {
-                // Player left the server
-                if (!player.isOnline()) {
-                    cleanupTeleport(uuid);
-                    cancel();
-                    return;
-                }
-                
-                // Check movement
-                if (cancelOnMove) {
-                    Location startLoc = teleportStartLocations.get(uuid);
-                    if (startLoc != null && hasMovedTooFar(player.getLocation(), startLoc)) {
-                        player.sendMessage(i18n("essentials.teleport.cancelled_moved"));
-                        cleanupTeleport(uuid);
-                        cancel();
-                        if (onCancel != null) {
-                            onCancel.accept(player);
-                        }
-                        return;
-                    }
-                }
-                
-                // Teleport when countdown reaches 0
-                if (countdown <= 0) {
-                    OwnTeleports.teleport(player, target);
-                    player.sendMessage(i18n("essentials.teleport.success_warmup"));
-                    cleanupTeleport(uuid);
-                    cancel();
-                    if (onSuccess != null) {
-                        onSuccess.accept(player);
-                    }
-                    return;
-                }
-                
-                // Show countdown message
-                player.sendMessage(String.format(i18n("essentials.teleport.warmup"), countdown));
-                countdown--;
+
+        var countdown = new java.util.concurrent.atomic.AtomicInteger(warmupSeconds);
+        TaskHandle task = scheduler.entity(player).runRepeating(Ticks.of(0), Ticks.of(20), handle -> {
+
+            // Player left the server
+            if (!player.isOnline()) {
+                cleanupTeleport(uuid);
+                handle.cancel();
+                return;
             }
-        }.runTaskTimer(bukkitPlugin, 0L, 20L);
-        
+
+            // Check movement
+            if (cancelOnMove) {
+                Location startLoc = teleportStartLocations.get(uuid);
+                if (startLoc != null && hasMovedTooFar(player.getLocation(), startLoc)) {
+                    messages.send(player, messages.key("essentials.teleport.cancelled_moved"));
+                    cleanupTeleport(uuid);
+                    handle.cancel();
+                    if (onCancel != null) {
+                        onCancel.accept(player);
+                    }
+                    return;
+                }
+            }
+
+            // Teleport when countdown reaches 0
+            if (countdown.get() <= 0) {
+                OwnTeleports.teleport(player, target);
+                messages.send(player, messages.key("essentials.teleport.success_warmup"));
+                cleanupTeleport(uuid);
+                handle.cancel();
+                if (onSuccess != null) {
+                    onSuccess.accept(player);
+                }
+                return;
+            }
+
+            // Show countdown message
+            messages.send(player, messages.key("essentials.teleport.warmup"), Arg.number("seconds", countdown.getAndDecrement()));
+        });
+
         pendingTeleports.put(uuid, task);
         return TeleportResult.WARMUP_STARTED;
     }
-    
+
     /**
      * Cancels a pending teleport for a player.
      *
      * @param uuid the player's UUID
      */
     public void cancelTeleport(UUID uuid) {
-        BukkitTask task = pendingTeleports.get(uuid);
+        TaskHandle task = pendingTeleports.get(uuid);
         if (task != null) {
             task.cancel();
         }
         cleanupTeleport(uuid);
     }
-    
+
     /**
      * Cancels every pending warmup and forgets the state behind it.
      * <p>
@@ -180,7 +172,7 @@ public class TeleportService {
      * stop it: it would go on counting down and finally teleport the player on behalf of a module
      * that is no longer installed. The player is left where they are and not told: telling them
      * would need a new language key -- nothing stops this method from calling
-     * {@code player.sendMessage(i18n(...))}, since this hook runs before command unregistration and
+     * a player message, since this hook runs before command unregistration and
      * the catalogue is still loaded -- and this module's key set is being reworked under
      * UltiKits/UltiEssentials#26, so the key would be renamed before it was ever read.
      * <p>
@@ -188,7 +180,7 @@ public class TeleportService {
      * 正在 UltiKits/UltiEssentials#26 中统一重命名。
      */
     public void shutdown() {
-        for (BukkitTask task : pendingTeleports.values()) {
+        for (TaskHandle task : pendingTeleports.values()) {
             task.cancel();
         }
         pendingTeleports.clear();
@@ -202,7 +194,7 @@ public class TeleportService {
         pendingTeleports.remove(uuid);
         teleportStartLocations.remove(uuid);
     }
-    
+
     /**
      * Checks if a player is currently in a teleport warmup.
      *
@@ -212,7 +204,7 @@ public class TeleportService {
     public boolean isTeleporting(UUID uuid) {
         return pendingTeleports.containsKey(uuid);
     }
-    
+
     /**
      * Checks if player has moved too far from start position.
      * Currently uses 1 block squared distance threshold.
@@ -227,11 +219,8 @@ public class TeleportService {
         }
         return current.distanceSquared(start) > 1; // More than 1 block
     }
-    
+
     /**
      * Helper method to get i18n string.
      */
-    private String i18n(String key) {
-        return plugin.i18n(key);
-    }
 }

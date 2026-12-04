@@ -1,316 +1,211 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
+import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.WarpData;
-import com.ultikits.plugins.essentials.enums.TeleportResult;
 import com.ultikits.plugins.essentials.service.WarpService;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.testkit.time.TestTime;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
+import org.bukkit.Location;
+import org.bukkit.plugin.Plugin;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.*;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("Warp Commands Tests")
+@UltiToolsTest(value = UltiEssentials.class, config = @ConfigOverride(module = UltiEssentials.class,
+        entity = EssentialsConfig.class, key = "features.warp.teleport-warmup", value = "0"))
 class WarpCommandsTest {
+    @Autowired private UltiEssentials module;
+    @Autowired private EssentialsConfig config;
+    @Autowired private WarpService warps;
+    @Autowired private Messages messages;
+    @Autowired private WarpCommand warp;
+    @Autowired private WarpsCommand list;
+    @Autowired private SetWarpCommand create;
+    @Autowired private DelWarpCommand delete;
 
-    private WarpService warpService;
-    private Player player;
-    private UUID playerUuid;
+    private PlayerMock player;
+    private Plugin framework;
+    private Location destination;
+    private Location origin;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        warpService = mock(WarpService.class);
-        playerUuid = UUID.randomUUID();
-        player = EssentialsTestHelper.createMockPlayer("TestPlayer", playerUuid);
+    void setUp(ServerMock server) {
+        player = server.addPlayer();
+        player.setLocale(Locale.ENGLISH);
+        framework = server.getPluginManager().getPlugin("UltiTools");
+        for (String permission : List.of("use", "list", "set", "delete")) {
+            player.addAttachment(framework, "ultiessentials.warp." + permission, true);
+        }
+        destination = new Location(player.getWorld(), 24.5, 71, 314.5);
+        origin = player.getLocation();
+        while (player.nextComponentMessage() != null) {
+        }
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void cleanUp() {
+        config.setWarpEnabled(true);
+        config.setWarpTeleportWarmup(0);
+        warps.getAllWarps().forEach(record -> warps.deleteWarp(record.getName()));
+        player.disconnect();
     }
 
-    @Nested
-    @DisplayName("WarpCommand")
-    class WarpCommandTests {
+    @Test
+    void createsUsesAndDeletesAPublicWarp() {
+        assertThat(player.teleport(destination)).isTrue();
+        run("setwarp Depot");
+        expect("essentials.warp.created", Arg.string("warp", "Depot"));
+        assertThat(warps.getWarp("depot").getPermission()).isNull();
+        assertThat(warps.getWarp("depot").toLocation()).isEqualTo(destination);
 
-        private WarpCommand command;
+        assertThat(player.teleport(origin)).isTrue();
+        run("warp depot");
+        expect("essentials.warp.teleported", Arg.string("warp", "depot"));
+        assertThat(player.getLocation()).isEqualTo(destination);
 
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new WarpCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "warpService", warpService);
-        }
-
-        @Test
-        @DisplayName("Should teleport to warp - success")
-        void shouldTeleportToWarpSuccess() {
-            when(warpService.teleportToWarp(player, "spawn")).thenReturn(TeleportResult.SUCCESS);
-
-            command.warp(player, "spawn");
-
-            verify(warpService).teleportToWarp(player, "spawn");
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle warmup started")
-        void shouldHandleWarmupStarted() {
-            when(warpService.teleportToWarp(player, "spawn")).thenReturn(TeleportResult.WARMUP_STARTED);
-
-            command.warp(player, "spawn");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle warp not found")
-        void shouldHandleNotFound() {
-            when(warpService.teleportToWarp(player, "missing")).thenReturn(TeleportResult.NOT_FOUND);
-
-            command.warp(player, "missing");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle world not found")
-        void shouldHandleWorldNotFound() {
-            when(warpService.teleportToWarp(player, "deleted")).thenReturn(TeleportResult.WORLD_NOT_FOUND);
-
-            command.warp(player, "deleted");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle no permission")
-        void shouldHandleNoPermission() {
-            when(warpService.teleportToWarp(player, "vip")).thenReturn(TeleportResult.NO_PERMISSION);
-
-            command.warp(player, "vip");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle already teleporting")
-        void shouldHandleAlreadyTeleporting() {
-            when(warpService.teleportToWarp(player, "spawn")).thenReturn(TeleportResult.ALREADY_TELEPORTING);
-
-            command.warp(player, "spawn");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle disabled")
-        void shouldHandleDisabled() {
-            when(warpService.teleportToWarp(player, "spawn")).thenReturn(TeleportResult.DISABLED);
-
-            command.warp(player, "spawn");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("handleHelp should send usage messages")
-        void handleHelpShouldSendUsage() {
-            command.handleHelp(player);
-            verify(player, atLeast(1)).sendMessage(anyString());
-        }
+        run("delwarp Depot");
+        expect("essentials.warp.deleted", Arg.string("warp", "Depot"));
+        assertThat(warps.getWarp("depot")).isNull();
+        run("delwarp Depot");
+        expect("essentials.warp.not_found", Arg.string("warp", "Depot"));
     }
 
-    @Nested
-    @DisplayName("SetWarpCommand")
-    class SetWarpCommandTests {
+    @Test
+    void restrictedWarpIsListedAndReachableOnlyWithItsOwnPermission() {
+        assertThat(player.teleport(destination)).isTrue();
+        run("addwarp vault example.warp.vault");
+        expect("essentials.warp.created_with_permission", Arg.string("warp", "vault"),
+                Arg.string("permission", "example.warp.vault"));
+        assertThat(warps.getWarp("vault").getPermission()).isEqualTo("example.warp.vault");
+        assertThat(player.teleport(origin)).isTrue();
 
-        private SetWarpCommand command;
+        run("warp vault");
+        expect("essentials.warp.no_permission");
+        assertThat(player.getLocation()).isEqualTo(origin);
+        run("warps");
+        expect("essentials.warps.empty");
 
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new SetWarpCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "warpService", warpService);
-        }
-
-        @Test
-        @DisplayName("Should create warp without permission")
-        void shouldCreateWarpWithoutPermission() {
-            when(warpService.createWarp(eq("spawn"), any(), eq(playerUuid), isNull()))
-                    .thenReturn(WarpService.WarpResult.CREATED);
-
-            command.setWarp(player, "spawn");
-
-            verify(warpService).createWarp(eq("spawn"), any(), eq(playerUuid), isNull());
-        }
-
-        @Test
-        @DisplayName("Should create warp with permission - created")
-        void shouldCreateWarpWithPermissionCreated() {
-            when(warpService.createWarp(eq("vip"), any(), eq(playerUuid), eq("vip.warp")))
-                    .thenReturn(WarpService.WarpResult.CREATED);
-
-            command.setWarpWithPermission(player, "vip", "vip.warp");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should create warp without permission - created message")
-        void shouldCreateWarpCreatedMessage() {
-            when(warpService.createWarp(eq("spawn"), any(), eq(playerUuid), isNull()))
-                    .thenReturn(WarpService.WarpResult.CREATED);
-
-            command.setWarpWithPermission(player, "spawn", null);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle already exists")
-        void shouldHandleAlreadyExists() {
-            when(warpService.createWarp(eq("spawn"), any(), eq(playerUuid), isNull()))
-                    .thenReturn(WarpService.WarpResult.ALREADY_EXISTS);
-
-            command.setWarpWithPermission(player, "spawn", null);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle invalid name")
-        void shouldHandleInvalidName() {
-            when(warpService.createWarp(eq(""), any(), eq(playerUuid), isNull()))
-                    .thenReturn(WarpService.WarpResult.INVALID_NAME);
-
-            command.setWarpWithPermission(player, "", null);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle disabled")
-        void shouldHandleDisabled() {
-            when(warpService.createWarp(eq("spawn"), any(), eq(playerUuid), isNull()))
-                    .thenReturn(WarpService.WarpResult.DISABLED);
-
-            command.setWarpWithPermission(player, "spawn", null);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("handleHelp should send usage messages")
-        void handleHelpShouldSendUsage() {
-            command.handleHelp(player);
-            verify(player, atLeast(1)).sendMessage(anyString());
-        }
+        player.addAttachment(framework, "example.warp.vault", true);
+        run("warps");
+        expect("essentials.warps.header");
+        entry("vault", Text.of(messages.key("essentials.warps.entry_access"),
+                Arg.text("label", Text.of(messages.key("essentials.warps.permission_required")))));
+        expect("essentials.warps.total", Arg.number("count", 1));
+        run("warp vault");
+        expect("essentials.warp.teleported", Arg.string("warp", "vault"));
+        assertThat(player.getLocation()).isEqualTo(destination);
     }
 
-    @Nested
-    @DisplayName("DelWarpCommand")
-    class DelWarpCommandTests {
+    @Test
+    void publicWarpListDoesNotAddAPermissionBadge() {
+        seed("square");
 
-        private DelWarpCommand command;
+        run("warplist");
 
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new DelWarpCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "warpService", warpService);
-        }
-
-        @Test
-        @DisplayName("Should delete warp successfully")
-        void shouldDeleteWarpSuccess() {
-            when(warpService.deleteWarp("spawn")).thenReturn(WarpService.DeleteResult.REMOVED);
-
-            command.delWarp(player, "spawn");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should send message when warp not found")
-        void shouldSendMessageWhenNotFound() {
-            when(warpService.deleteWarp("missing")).thenReturn(WarpService.DeleteResult.NOT_FOUND);
-
-            command.delWarp(player, "missing");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("handleHelp should send usage messages")
-        void handleHelpShouldSendUsage() {
-            command.handleHelp(player);
-            verify(player, atLeast(1)).sendMessage(anyString());
-        }
+        expect("essentials.warps.header");
+        entry("square", Text.plain(""));
+        expect("essentials.warps.total", Arg.number("count", 1));
     }
 
-    @Nested
-    @DisplayName("WarpsCommand")
-    class WarpsCommandTests {
+    @Test
+    void missingWarpOrMissingWorldDoesNotMoveThePlayer() {
+        run("warp missing");
+        expect("essentials.warp.not_found", Arg.string("warp", "missing"));
 
-        private WarpsCommand command;
+        module.getDataOperator(WarpData.class).insert(WarpData.builder().uuid(UUID.randomUUID()).name("oldworld")
+                .world("not_a_loaded_world").x(10).y(70).z(20).build());
+        run("warp oldworld");
+        expect("essentials.warp.world_not_found");
+        assertThat(player.getLocation()).isEqualTo(origin);
+    }
 
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new WarpsCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "warpService", warpService);
-        }
+    @Test
+    void duplicateInvalidAndDisabledWarpsDoNotOverwriteARecord() {
+        seed("existing");
+        run("setwarp Existing");
+        expect("essentials.warp.exists", Arg.string("warp", "Existing"));
+        run("setwarp " + "x".repeat(33));
+        expect("essentials.warp.invalid_name");
 
-        @Test
-        @DisplayName("Should list accessible warps")
-        void shouldListAccessibleWarps() {
-            List<WarpData> warps = Arrays.asList(
-                WarpData.builder().uuid(UUID.randomUUID()).name("spawn")
-                    .world("world").x(0).y(64).z(0).build(),
-                WarpData.builder().uuid(UUID.randomUUID()).name("shop")
-                    .world("world").x(100).y(64).z(200).permission("shop.warp").build()
-            );
-            when(warpService.getAccessibleWarps(player)).thenReturn(warps);
+        config.setWarpEnabled(false);
+        run("setwarp disabled");
+        expect("essentials.warp.disabled");
+        run("warp existing");
+        expect("essentials.warp.disabled");
+        assertThat(player.getLocation()).isEqualTo(origin);
+        assertThat(warps.getAllWarps()).extracting(WarpData::getName).containsExactly("existing");
+        assertThat(warps.getWarp("existing").toLocation()).isEqualTo(destination);
+    }
 
-            command.listWarps(player);
+    @Test
+    void warmupDoesNotMoveUntilTheDeadlineAndRefusesASecondRequest(ServerMock server) {
+        config.setWarpTeleportWarmup(1);
+        seed("gate");
+        run("warp gate");
+        expect("essentials.warp.warmup");
+        run("warp gate");
+        expect("essentials.warp.in_progress");
 
-            // header + 2 warps + footer
-            verify(player, atLeast(3)).sendMessage(anyString());
-        }
+        var time = new TestTime(server);
+        time.advanceTicks(20);
+        expect("essentials.teleport.warmup", Arg.number("seconds", 1));
+        assertThat(player.getLocation()).isEqualTo(origin);
+        time.advanceTicks(1);
 
-        @Test
-        @DisplayName("Should show message when no warps")
-        void shouldShowMessageWhenNoWarps() {
-            when(warpService.getAccessibleWarps(player)).thenReturn(Collections.emptyList());
+        assertThat(player.getLocation()).isEqualTo(destination);
+        expect("essentials.teleport.success_warmup");
+    }
 
-            command.listWarps(player);
+    @Test
+    void everyWarpHelpExplainsItsCommand() {
+        warp.handleHelp(player);
+        expectHelp("warp");
+        list.handleHelp(player);
+        expectHelp("warps");
+        create.handleHelp(player);
+        expectHelp("setwarp");
+        expect("essentials.help.setwarp.permission");
+        delete.handleHelp(player);
+        expectHelp("delwarp");
+        assertThat(player.nextComponentMessage()).isNull();
+    }
 
-            verify(player).sendMessage(anyString());
-        }
+    private void seed(String name) {
+        assertThat(warps.createWarp(name, destination, player.getUniqueId(), null))
+                .isEqualTo(WarpService.WarpResult.CREATED);
+    }
 
-        @Test
-        @DisplayName("Should show warp with permission indicator")
-        void shouldShowWarpWithPermissionIndicator() {
-            List<WarpData> warps = Collections.singletonList(
-                WarpData.builder().uuid(UUID.randomUUID()).name("vip")
-                    .world("world").x(0).y(64).z(0).permission("vip.warp").build()
-            );
-            when(warpService.getAccessibleWarps(player)).thenReturn(warps);
+    private void entry(String name, Text access) {
+        expect("essentials.warps.entry", Arg.string("warp", name),
+                Arg.string("world", destination.getWorld().getName()), Arg.number("x", destination.getX()),
+                Arg.number("y", destination.getY()), Arg.number("z", destination.getZ()), Arg.text("access", access));
+    }
 
-            command.listWarps(player);
+    private void run(String command) {
+        assertThat(player.performCommand(command)).isTrue();
+    }
 
-            verify(player, atLeast(2)).sendMessage(anyString());
-        }
+    private void expectHelp(String command) {
+        expect("essentials.help." + command + ".usage");
+        expect("essentials.help." + command);
+    }
 
-        @Test
-        @DisplayName("handleHelp should send usage messages")
-        void handleHelpShouldSendUsage() {
-            command.handleHelp(player);
-            verify(player, atLeast(1)).sendMessage(anyString());
-        }
+    private void expect(String key, Arg... args) {
+        new MessageAssertions(messages).assertMessage(player, messages.key(key), args);
     }
 }

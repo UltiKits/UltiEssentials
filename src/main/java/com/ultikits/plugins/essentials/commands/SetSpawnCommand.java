@@ -1,6 +1,8 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.plugins.essentials.config.SpawnConfig;
 import com.ultikits.ultitools.annotations.command.*;
 import com.ultikits.ultitools.config.ConfigWriteRefusedException;
@@ -41,7 +43,7 @@ public class SetSpawnCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void setSpawn(@CmdSender Player player) {
         if (!config.isSpawnEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
@@ -55,15 +57,15 @@ public class SetSpawnCommand extends BaseEssentialsCommand {
         spawnConfig.setSpawnLocation(player.getLocation());
         try {
             spawnConfig.saveOperatorChange(SpawnConfig.locationPaths());
-            player.sendMessage(i18n("essentials.spawn.set"));
+            messages.send(player, messages.key("essentials.spawn.set"));
         } catch (ConfigWriteRefusedException e) {
             restore(world, x, y, z, yaw, pitch);
             logNotSaved(e);
-            player.sendMessage(String.format(i18n("essentials.spawn.not_saved"), e.getReason()));
+            messages.send(player, messages.key("essentials.spawn.not_saved"), Arg.string("reason", String.valueOf(e.getReason())));
         } catch (IOException e) {
             restore(world, x, y, z, yaw, pitch);
             logNotSaved(e);
-            player.sendMessage(i18n("essentials.spawn.save_failed"));
+            messages.send(player, messages.key("essentials.spawn.save_failed"));
         }
     }
 
@@ -73,7 +75,7 @@ public class SetSpawnCommand extends BaseEssentialsCommand {
      * plan 17-72).
      */
     private void logNotSaved(IOException e) {
-        plugin.getLogger().warn(String.format(i18n("essentials.log.location_not_saved"), "/setspawn", e.getMessage()));
+        plugin.getLogger().warn(MessageText.fallback(messages, "essentials.log.location_not_saved", Arg.string("command", "/setspawn"), Arg.string("reason", String.valueOf(e.getMessage()))));
     }
 
     private void restore(String world, double x, double y, double z, double yaw, double pitch) {
@@ -87,6 +89,6 @@ public class SetSpawnCommand extends BaseEssentialsCommand {
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.setspawn"));
+        messages.send(sender, messages.key("essentials.help.setspawn"));
     }
 }

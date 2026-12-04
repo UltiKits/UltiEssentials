@@ -1,159 +1,215 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.config.SpawnConfig;
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
-import com.ultikits.plugins.essentials.utils.MockBukkitHelper;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.essentials.service.OwnTeleports;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Messages;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockbukkit.mockbukkit.MockBukkit;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
-import org.mockbukkit.mockbukkit.plugin.PluginMock;
 
-import java.lang.reflect.Field;
-import java.util.Map;
-import java.util.UUID;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-/**
- * {@code /back} returns only from a teleport this module's own commands started
- * (UltiKits/UltiEssentials#39). Teleports are dispatched through MockBukkit's real event bus, so the
- * listener sees exactly the events a server would fire.
- */
-@DisplayName("/back records only this module's own teleports (#39)")
+@UltiToolsTest(value = UltiEssentials.class, config = {
+        @ConfigOverride(module = UltiEssentials.class, entity = SpawnConfig.class,
+                key = "spawn.location.world", value = "back_world"),
+        @ConfigOverride(module = UltiEssentials.class, entity = SpawnConfig.class,
+                key = "spawn.location.x", value = "0.5"),
+        @ConfigOverride(module = UltiEssentials.class, entity = SpawnConfig.class,
+                key = "spawn.location.y", value = "70"),
+        @ConfigOverride(module = UltiEssentials.class, entity = SpawnConfig.class,
+                key = "spawn.location.z", value = "0.5")
+})
 class BackOwnTeleportsTest {
+    @Autowired
+    private Messages messages;
 
-    private ServerMock server;
-    private PluginMock bukkitPlugin;
-    private BackCommand back;
-    private SpawnCommand spawn;
+    @Autowired
+    private EssentialsConfig config;
+
+    @Autowired
+    private BackCommand command;
+
     private PlayerMock player;
     private World world;
     private Location spawnPoint;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
-    void setUp() throws Exception {
-        MockBukkitHelper.clearForeignServer();
-        server = MockBukkit.mock();
-        bukkitPlugin = MockBukkit.createMockPlugin();
-        world = server.addSimpleWorld("world");
+    void setUp(ServerMock server) {
+        world = server.getWorld("back_world");
+        if (world == null) {
+            world = server.addSimpleWorld("back_world");
+        }
         spawnPoint = new Location(world, 0.5, 70, 0.5);
-
-        UltiToolsPlugin i18nPlugin = mock(UltiToolsPlugin.class);
-        lenient().when(i18nPlugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
-        EssentialsConfig config = new EssentialsConfig();
-        back = new BackCommand(config);
-        SpawnConfig spawnConfig = mock(SpawnConfig.class);
-        when(spawnConfig.getSpawnLocation()).thenReturn(spawnPoint);
-        spawn = new SpawnCommand(config, spawnConfig);
-        Field pluginField = BaseEssentialsCommand.class.getDeclaredField("plugin");
-        pluginField.setAccessible(true); // NOPMD
-        pluginField.set(back, i18nPlugin);
-        pluginField.set(spawn, i18nPlugin);
-
-        Field locations = BackCommand.class.getDeclaredField("LAST_LOCATIONS");
-        locations.setAccessible(true); // NOPMD
-        ((Map<UUID, Location>) locations.get(null)).clear();
-
-        server.getPluginManager().registerEvents(back, bukkitPlugin);
         player = server.addPlayer("Wanderer");
-        player.teleport(new Location(world, 100.5, 64, 200.5));
-        player.nextMessage();
-        clearRecorded();
+        player.setLocale(Locale.ENGLISH);
+        var framework = server.getPluginManager().getPlugin("UltiTools");
+        player.addAttachment(framework, "ultiessentials.back", true);
+        player.addAttachment(framework, "ultiessentials.spawn.teleport", true);
+        assertThat(player.teleport(new Location(world, 100.5, 64, 200.5))).isTrue();
+        drain();
     }
 
     @AfterEach
-    void tearDown() {
-        MockBukkitHelper.safeUnmock();
-    }
-
-    @SuppressWarnings("unchecked")
-    private void clearRecorded() throws Exception {
-        Field locations = BackCommand.class.getDeclaredField("LAST_LOCATIONS");
-        locations.setAccessible(true); // NOPMD
-        ((Map<UUID, Location>) locations.get(null)).clear();
-        while (player.nextMessage() != null) {
-            // drain
-        }
-    }
-
-    private String lastMessage() {
-        String last = null;
-        String next;
-        while ((next = player.nextMessage()) != null) {
-            last = next;
-        }
-        return last;
+    void disconnectPlayer() {
+        player.disconnect();
     }
 
     @Test
-    @DisplayName("/spawn then /back returns the player to where /spawn took them from")
-    void spawnThenBackReturns() {
-        Location before = player.getLocation().clone();
+    void spawnThenBackReturnsToTheOrigin() {
+        Location origin = player.getLocation();
 
-        spawn.teleportToSpawn(player);
-        back.back(player);
+        run("spawn");
+        assertThat(player.getLocation()).isEqualTo(spawnPoint);
+        drain();
+        run("back");
 
-        assertThat(player.getLocation()).isEqualTo(before);
+        assertThat(player.getLocation()).isEqualTo(origin);
+        assertReply("essentials.back.success");
     }
 
     @Test
-    @DisplayName("/back twice returns the player to where the first /back took them from")
-    void backTwiceToggles() {
-        Location before = player.getLocation().clone();
-        spawn.teleportToSpawn(player);
+    void backTwiceReturnsToTheSpawnPoint() {
+        Location origin = player.getLocation();
+        run("spawn");
 
-        back.back(player);
-        back.back(player);
+        run("back");
+        assertThat(player.getLocation()).isEqualTo(origin);
+        run("back");
 
         assertThat(player.getLocation()).isEqualTo(spawnPoint);
-        assertThat(before).isNotEqualTo(spawnPoint);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PlayerTeleportEvent.TeleportCause.class, names = {"PLUGIN", "COMMAND", "ENDER_PEARL"})
+    void foreignTeleportDoesNotSetABackLocation(PlayerTeleportEvent.TeleportCause cause) {
+        var destination = new Location(world, 900.5, 64, 900.5);
+        assertThat(player.teleport(destination, cause)).isTrue();
+
+        run("back");
+
+        assertReply("essentials.back.no_location");
+        assertThat(player.getLocation()).isEqualTo(destination);
     }
 
     @Test
-    @DisplayName("Another plugin's teleport is not recorded: /back then has no location")
-    void aForeignPluginTeleportIsNotRecorded() {
-        player.teleport(new Location(world, 900.5, 64, 900.5), PlayerTeleportEvent.TeleportCause.PLUGIN);
+    void disconnectClearsTheRecordedDestinationAndForeignTeleportDoesNotRestoreIt(ServerMock server) {
+        run("spawn");
+        assertThat(player.getLocation()).isEqualTo(spawnPoint);
+        assertThat(player.disconnect()).isTrue();
+        assertThat(player.reconnect()).isTrue();
+        player.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials.back", true);
+        assertThat(player.hasPermission("ultiessentials.back")).isTrue();
+        var destination = new Location(world, 5.5, 64, 5.5);
+        assertThat(player.teleport(destination, PlayerTeleportEvent.TeleportCause.PLUGIN)).isTrue();
+        drain();
 
-        back.back(player);
+        run("back");
 
-        assertThat(lastMessage()).isEqualTo(CatalogueText.text("en", "essentials.back.no_location"));
-        assertThat(player.getLocation().getX()).isEqualTo(900.5);
+        assertReply("essentials.back.no_location");
+        assertThat(player.getLocation()).isEqualTo(destination);
     }
 
     @Test
-    @DisplayName("A vanilla /tp (a COMMAND teleport this module did not start) is not recorded")
-    void aVanillaCommandTeleportIsNotRecorded() {
-        player.teleport(new Location(world, 900.5, 64, 900.5), PlayerTeleportEvent.TeleportCause.COMMAND);
+    void disabledBackDoesNotRecordAnOwnTeleport() {
+        config.setBackEnabled(false);
+        try {
+            run("spawn");
+            assertThat(player.getLocation()).isEqualTo(spawnPoint);
+            drain();
 
-        back.back(player);
+            run("back");
 
-        assertThat(lastMessage()).isEqualTo(CatalogueText.text("en", "essentials.back.no_location"));
+            assertReply("essentials.error.feature_disabled");
+            assertThat(player.getLocation()).isEqualTo(spawnPoint);
+        } finally {
+            config.setBackEnabled(true);
+        }
+
+        run("back");
+
+        assertReply("essentials.back.no_location");
+        assertThat(player.getLocation()).isEqualTo(spawnPoint);
     }
 
     @Test
-    @DisplayName("After a quit and a rejoin, a teleport by something else leaves /back with no location")
-    void rejoinThenForeignTeleportLeavesNothingToReturnTo() {
-        spawn.teleportToSpawn(player);
-        back.onPlayerQuit(new PlayerQuitEvent(player, "bye"));
+    void cancelledOwnTeleportDoesNotOverwriteARecordedOrigin(ServerMock server) {
+        Location origin = player.getLocation();
+        run("spawn");
+        assertThat(player.getLocation()).isEqualTo(spawnPoint);
+        var marked = new AtomicBoolean();
+        Listener cancellation = new Listener() {
+            @EventHandler(priority = EventPriority.HIGHEST)
+            public void cancel(PlayerTeleportEvent event) {
+                if (event.getPlayer() == player) {
+                    marked.set(OwnTeleports.isInProgress(player));
+                    event.setCancelled(true);
+                }
+            }
+        };
+        server.getPluginManager().registerEvents(cancellation, server.getPluginManager().getPlugin("UltiTools"));
+        try {
+            assertThat(OwnTeleports.teleport(player, new Location(world, 20.5, 80, 20.5))).isFalse();
+        } finally {
+            HandlerList.unregisterAll(cancellation);
+        }
+        assertThat(marked).isTrue();
+        assertThat(player.getLocation()).isEqualTo(spawnPoint);
 
-        player.teleport(new Location(world, 5.5, 64, 5.5), PlayerTeleportEvent.TeleportCause.PLUGIN);
-        back.back(player);
+        run("back");
 
-        assertThat(lastMessage()).isEqualTo(CatalogueText.text("en", "essentials.back.no_location"));
+        assertThat(player.getLocation()).isEqualTo(origin);
+    }
+
+    @Test
+    void explicitlyRemovingTheRecordPreventsASecondTeleport() {
+        run("spawn");
+        assertThat(player.getLocation()).isEqualTo(spawnPoint);
+        drain();
+
+        BackCommand.removePlayer(player.getUniqueId());
+        run("back");
+
+        assertReply("essentials.back.no_location");
+        assertThat(player.getLocation()).isEqualTo(spawnPoint);
+    }
+
+    @Test
+    void helpRendersUsageForThePlayer() {
+        command.handleHelp(player);
+
+        assertReply("essentials.help.back");
+    }
+
+    private void run(String line) {
+        assertThat(player.performCommand(line)).isTrue();
+    }
+
+    private void assertReply(String key) {
+        new MessageAssertions(messages).assertMessage(player, messages.key(key));
+    }
+
+    private void drain() {
+        while (player.nextComponentMessage() != null) {
+        }
     }
 }

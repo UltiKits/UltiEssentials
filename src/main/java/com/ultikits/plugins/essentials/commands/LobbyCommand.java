@@ -26,22 +26,22 @@ public class LobbyCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void teleportToLobby(@CmdSender Player player) {
         if (!config.isLobbyEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         Location lobby = lobbyConfig.getLobbyLocation();
         if (lobby.getWorld() == null) {
-            player.sendMessage(i18n("essentials.lobby.world_not_found"));
+            messages.send(player, messages.key("essentials.lobby.world_not_found"));
             return;
         }
 
         OwnTeleports.teleport(player, lobby);
-        player.sendMessage(i18n("essentials.lobby.success"));
+        messages.send(player, messages.key("essentials.lobby.success"));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.lobby"));
+        messages.send(sender, messages.key("essentials.help.lobby"));
     }
 }

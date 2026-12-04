@@ -1,144 +1,159 @@
 package com.ultikits.plugins.essentials.service;
 
-import org.mockbukkit.mockbukkit.MockBukkit;
+import com.ultikits.plugins.essentials.UltiEssentials;
+import com.ultikits.plugins.essentials.enums.TeleportResult;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.testkit.time.TestTime;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import org.bukkit.Location;
+import org.bukkit.entity.Player;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
-import com.ultikits.plugins.essentials.enums.TeleportResult;
-import com.ultikits.plugins.essentials.utils.MockBukkitHelper;
-import com.ultikits.plugins.essentials.utils.TestHelper;
-import org.bukkit.Location;
-import org.bukkit.World;
-import org.junit.jupiter.api.*;
 
-import java.util.concurrent.TimeUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Unit tests for TeleportService.
- * <p>
- * 传送服务单元测试。
- */
-@DisplayName("TeleportService 测试")
-@Timeout(value = 30, unit = TimeUnit.SECONDS)
+@UltiToolsTest(UltiEssentials.class)
 class TeleportServiceTest {
-
+    @Autowired
+    private TeleportService service;
+    @Autowired
+    private Messages messages;
     private PlayerMock player;
-    private TeleportService teleportService;
-    private World world;
+    private Location start;
+    private Location destination;
+    private TestTime time;
 
     @BeforeEach
-    void setUp() {
-        MockBukkitHelper.clearForeignServer();
-        ServerMock server = MockBukkit.mock();
-        MockBukkit.createMockPlugin();
-        TestHelper.mockUltiToolsInstance();
-
-        player = server.addPlayer("testplayer");
-        world = server.addSimpleWorld("world");
-        player.setLocation(new Location(world, 0, 64, 0));
-
-        teleportService = new TeleportService();
+    void join(ServerMock server) {
+        time = new TestTime(server);
+        player = server.addPlayer();
+        player.setLocale(Locale.ENGLISH);
+        start = new Location(player.getWorld(), 0, 64, 0);
+        destination = new Location(player.getWorld(), 100, 64, 200);
+        player.setLocation(start);
+        while (player.nextComponentMessage() != null) { }
     }
-    
+
     @AfterEach
-    void tearDown() {
-        MockBukkitHelper.safeUnmock();
-    }
-    
-    @Nested
-    @DisplayName("即时传送测试")
-    class InstantTeleportTests {
-        
-        @Test
-        @DisplayName("应该成功即时传送玩家")
-        void shouldTeleportPlayerInstantly() {
-            Location target = new Location(world, 100, 64, 100);
-            
-            TeleportResult result = teleportService.teleport(player, target, 0, false);
-            
-            assertThat(result).isEqualTo(TeleportResult.SUCCESS);
-            assertThat(player.getLocation().getX()).isEqualTo(100);
-            assertThat(player.getLocation().getZ()).isEqualTo(100);
-        }
-        
-        @Test
-        @DisplayName("负数预热时间应该即时传送")
-        void shouldTeleportInstantlyWithNegativeWarmup() {
-            Location target = new Location(world, 50, 64, 50);
-            
-            TeleportResult result = teleportService.teleport(player, target, -1, false);
-            
-            assertThat(result).isEqualTo(TeleportResult.SUCCESS);
+    void quit() {
+        service.shutdown();
+        if (player.isOnline()) {
+            player.disconnect();
         }
     }
-    
-    @Nested
-    @DisplayName("预热传送测试")
-    class WarmupTeleportTests {
-        
-        @Test
-        @DisplayName("应该开始预热传送")
-        void shouldStartWarmupTeleport() {
-            Location target = new Location(world, 100, 64, 100);
-            
-            TeleportResult result = teleportService.teleport(player, target, 3, false);
-            
-            assertThat(result).isEqualTo(TeleportResult.WARMUP_STARTED);
-            assertThat(teleportService.isTeleporting(player.getUniqueId())).isTrue();
-        }
-        
-        @Test
-        @DisplayName("不应该允许同时进行多次传送")
-        void shouldNotAllowMultipleTeleports() {
-            Location target = new Location(world, 100, 64, 100);
-            
-            teleportService.teleport(player, target, 5, false);
-            TeleportResult secondResult = teleportService.teleport(player, target, 5, false);
-            
-            assertThat(secondResult).isEqualTo(TeleportResult.ALREADY_TELEPORTING);
-        }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void teleportsImmediatelyAndCallsTheSuccessCallback(int seconds) {
+        List<Player> completed = new ArrayList<>();
+        assertThat(service.teleport(player, destination, seconds, false, completed::add, null))
+                .isEqualTo(TeleportResult.SUCCESS);
+        assertThat(player.getLocation()).isEqualTo(destination);
+        assertThat(completed).containsExactly(player);
+        assertThat(isPending()).isFalse();
     }
-    
-    @Nested
-    @DisplayName("取消传送测试")
-    class CancelTeleportTests {
-        
-        @Test
-        @DisplayName("应该能取消进行中的传送")
-        void shouldCancelPendingTeleport() {
-            Location target = new Location(world, 100, 64, 100);
-            teleportService.teleport(player, target, 5, false);
-            
-            assertThat(teleportService.isTeleporting(player.getUniqueId())).isTrue();
-            
-            teleportService.cancelTeleport(player.getUniqueId());
-            
-            assertThat(teleportService.isTeleporting(player.getUniqueId())).isFalse();
-        }
-        
-        @Test
-        @DisplayName("取消不存在的传送不应该报错")
-        void shouldNotErrorWhenCancellingNonExistentTeleport() {
-            Assertions.assertDoesNotThrow(() -> {
-                teleportService.cancelTeleport(player.getUniqueId());
-            });
-        }
+
+    @Test
+    void waitsForTheCountdownAndRejectsAnOverlappingRequest() {
+        List<Location> completed = new ArrayList<>();
+        assertThat(isPending()).isFalse();
+        assertThat(service.teleport(player, destination, 1, false, recipient -> completed.add(recipient.getLocation()), null))
+                .isEqualTo(TeleportResult.WARMUP_STARTED);
+        assertThat(isPending()).isTrue();
+        assertThat(service.teleport(player, destination.clone().add(1, 0, 1), 5, true))
+                .isEqualTo(TeleportResult.ALREADY_TELEPORTING);
+
+        time.advanceTicks(1);
+        assertMessage("warmup", Arg.number("seconds", 1));
+        time.advanceTicks(19);
+        assertThat(player.getLocation()).isEqualTo(start);
+        assertThat(completed).isEmpty();
+
+        time.advanceTicks(1);
+        assertMessage("success_warmup");
+        assertThat(player.getLocation()).isEqualTo(destination);
+        assertThat(completed).containsExactly(destination);
+        assertThat(isPending()).isFalse();
     }
-    
-    @Nested
-    @DisplayName("传送状态检查测试")
-    class TeleportStatusTests {
-        
-        @Test
-        @DisplayName("应该正确检测玩家是否在传送中")
-        void shouldDetectTeleportingStatus() {
-            assertThat(teleportService.isTeleporting(player.getUniqueId())).isFalse();
-            
-            Location target = new Location(world, 100, 64, 100);
-            teleportService.teleport(player, target, 5, false);
-            
-            assertThat(teleportService.isTeleporting(player.getUniqueId())).isTrue();
-        }
+
+    @Test
+    void cancellingIsIdempotentAndPreventsThePendingTeleport() {
+        service.cancelTeleport(player.getUniqueId());
+        assertThat(isPending()).isFalse();
+        service.teleport(player, destination, 1, false);
+        assertThat(isPending()).isTrue();
+
+        service.cancelTeleport(player.getUniqueId());
+        service.cancelTeleport(player.getUniqueId());
+        time.advanceTicks(21);
+
+        assertThat(isPending()).isFalse();
+        assertThat(player.getLocation()).isEqualTo(start);
+        assertThat(player.nextComponentMessage()).isNull();
+    }
+
+    @Test
+    void movingTooFarCancelsAndInvokesTheCancelCallback() {
+        List<Location> cancelled = new ArrayList<>();
+        service.teleport(player, destination, 1, true, null, recipient -> cancelled.add(recipient.getLocation()));
+        Location moved = start.clone().add(2, 0, 0);
+        player.setLocation(moved);
+
+        time.advanceTicks(21);
+
+        assertMessage("cancelled_moved");
+        assertThat(cancelled).containsExactly(moved);
+        assertThat(player.getLocation()).isEqualTo(moved);
+        assertThat(isPending()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void movementDoesNotCancelWithinTheThresholdOrWhenCancellationIsDisabled(boolean cancelOnMove) {
+        List<Location> cancelled = new ArrayList<>();
+        service.teleport(player, destination, 1, cancelOnMove, null, recipient -> cancelled.add(recipient.getLocation()));
+        Location moved = start.clone().add(cancelOnMove ? 0.2 : 50, 0, 0);
+        player.setLocation(moved);
+
+        time.advanceTicks(1);
+
+        assertMessage("warmup", Arg.number("seconds", 1));
+        assertThat(cancelled).isEmpty();
+        assertThat(player.getLocation()).isEqualTo(moved);
+        assertThat(isPending()).isTrue();
+    }
+
+    @Test
+    void theNextTickClearsThePendingTeleportForAnOfflinePlayer() {
+        List<Location> completed = new ArrayList<>();
+        service.teleport(player, destination, 1, false, recipient -> completed.add(recipient.getLocation()), null);
+        assertThat(player.disconnect()).isTrue();
+
+        time.advanceTicks(21);
+
+        assertThat(completed).isEmpty();
+        assertThat(player.getLocation()).isEqualTo(start);
+        assertThat(isPending()).isFalse();
+    }
+
+    private boolean isPending() {
+        return service.isTeleporting(player.getUniqueId());
+    }
+
+    private void assertMessage(String suffix, Arg... args) {
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.teleport." + suffix), args);
+        assertThat(player.nextComponentMessage()).isNull();
     }
 }

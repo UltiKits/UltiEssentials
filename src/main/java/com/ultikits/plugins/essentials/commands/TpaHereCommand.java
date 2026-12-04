@@ -1,6 +1,7 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.plugins.essentials.service.TpaService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
@@ -28,7 +29,7 @@ public class TpaHereCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "<player>")
     public void sendTpaHere(@CmdSender Player sender, @CmdParam("player") String playerName) {
         if (!config.isTpaEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
         
@@ -36,7 +37,7 @@ public class TpaHereCommand extends BaseEssentialsCommand {
         // A vanished target counts as offline for a sender who may not see vanished players, so the
         // reply does not reveal that they are online (UltiKits/UltiEssentials#56).
         if (target == null || !target.isOnline() || !HideCommand.canSee(sender, target)) {
-            sender.sendMessage(i18n("essentials.tpa.player_offline"));
+            messages.send(sender, messages.key("essentials.tpa.player_offline"));
             return;
         }
         
@@ -47,26 +48,26 @@ public class TpaHereCommand extends BaseEssentialsCommand {
     private void handleResult(Player sender, Player target, TpaService.TpaResult result) {
         switch (result) {
             case SENT:
-                sender.sendMessage(String.format(i18n("essentials.tpa.sent"), target.getName()));
-                sender.sendMessage(i18n("essentials.tpa.waiting"));
-                target.sendMessage(String.format(i18n("essentials.tpa.request_here"), sender.getName()));
-                target.sendMessage(i18n("essentials.tpa.hint"));
+                messages.send(sender, messages.key("essentials.tpa.sent"), Arg.string("player", target.getName()));
+                messages.send(sender, messages.key("essentials.tpa.waiting"));
+                messages.send(target, messages.key("essentials.tpa.request_here"), Arg.string("player", sender.getName()));
+                messages.send(target, messages.key("essentials.tpa.hint"));
                 break;
             case SELF_REQUEST:
-                sender.sendMessage(i18n("essentials.tpa.self"));
+                messages.send(sender, messages.key("essentials.tpa.self"));
                 break;
             case TARGET_BUSY:
-                sender.sendMessage(i18n("essentials.tpa.target_has_pending"));
+                messages.send(sender, messages.key("essentials.tpa.target_has_pending"));
                 break;
             case ON_COOLDOWN:
                 int remaining = tpaService.getRemainingCooldown(sender.getUniqueId());
-                sender.sendMessage(String.format(i18n("essentials.tpa.cooldown"), remaining));
+                messages.send(sender, messages.key("essentials.tpa.cooldown"), Arg.number("seconds", remaining));
                 break;
             case CROSS_WORLD_DISABLED:
-                sender.sendMessage(i18n("essentials.tpa.cross_world"));
+                messages.send(sender, messages.key("essentials.tpa.cross_world"));
                 break;
             case DISABLED:
-                sender.sendMessage(i18n("essentials.error.feature_disabled"));
+                messages.send(sender, messages.key("essentials.error.feature_disabled"));
                 break;
             default:
                 break;

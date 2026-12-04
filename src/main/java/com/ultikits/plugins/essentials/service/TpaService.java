@@ -1,18 +1,17 @@
 package com.ultikits.plugins.essentials.service;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.Ticks;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.annotations.Service;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 
-import javax.annotation.Nullable;
-import com.ultikits.ultitools.annotations.PostConstruct;
+import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -27,39 +26,36 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 @Service
 public class TpaService {
-    
+
     @Autowired
-    private UltiToolsPlugin plugin;
+    private Messages messages;
 
     @Autowired
     private EssentialsConfig config;
 
-    private Plugin bukkitPlugin;
+    @Autowired
+    private Scheduler scheduler;
 
     /**
      * Active TPA requests: target UUID -> request
      */
     private final Map<UUID, TpaRequest> activeRequests = new ConcurrentHashMap<>();
-    
+
     /**
      * Cooldown tracking: sender UUID -> last request time
      */
     private final Map<UUID, Long> cooldowns = new ConcurrentHashMap<>();
-    
+
     /**
      * Timeout tasks for auto-expiration
      */
-    private final Map<UUID, BukkitTask> timeoutTasks = new ConcurrentHashMap<>();
-    
+    private final Map<UUID, TaskHandle> timeoutTasks = new ConcurrentHashMap<>();
+
     /**
      * Initializes the service.
      * Automatically called by the IoC container after construction.
      */
-    @PostConstruct
-    public void init() {
-        this.bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
-    }
-    
+
     /**
      * Sends a TPA request (teleport to target).
      *
@@ -70,7 +66,7 @@ public class TpaService {
     public TpaResult sendTpaRequest(Player sender, Player target) {
         return sendRequest(sender, target, TpaType.TPA);
     }
-    
+
     /**
      * Sends a TPA-here request (target teleport to sender).
      *
@@ -81,7 +77,7 @@ public class TpaService {
     public TpaResult sendTpaHereRequest(Player sender, Player target) {
         return sendRequest(sender, target, TpaType.TPA_HERE);
     }
-    
+
     /**
      * Common method for sending TPA requests.
      */
@@ -89,27 +85,27 @@ public class TpaService {
         if (!config.isTpaEnabled()) {
             return TpaResult.DISABLED;
         }
-        
+
         if (sender.equals(target)) {
             return TpaResult.SELF_REQUEST;
         }
-        
+
         // Check cross-world
-        if (!config.isTpaAllowCrossWorld() && 
+        if (!config.isTpaAllowCrossWorld() &&
             !sender.getWorld().equals(target.getWorld())) {
             return TpaResult.CROSS_WORLD_DISABLED;
         }
-        
+
         // Check cooldown
         if (isOnCooldown(sender.getUniqueId())) {
             return TpaResult.ON_COOLDOWN;
         }
-        
+
         // Check if target already has a pending request
         if (activeRequests.containsKey(target.getUniqueId())) {
             return TpaResult.TARGET_BUSY;
         }
-        
+
         // Create request
         TpaRequest request = new TpaRequest(
             sender.getUniqueId(),
@@ -117,22 +113,22 @@ public class TpaService {
             type,
             System.currentTimeMillis()
         );
-        
+
         activeRequests.put(target.getUniqueId(), request);
-        
+
         // Update cooldown, dropping every entry whose cooldown has run out, so the table holds only
         // senders still cooling down (maintainer decision 2026-09-27, UltiKits/UltiEssentials#54).
         long now = System.currentTimeMillis();
         long cooldownMillis = config.getTpaCooldown() * 1000L;
         cooldowns.values().removeIf(sentAt -> now - sentAt >= cooldownMillis);
         cooldowns.put(sender.getUniqueId(), now);
-        
+
         // Start timeout task
         startTimeoutTask(target.getUniqueId());
-        
+
         return TpaResult.SENT;
     }
-    
+
     /**
      * Accepts a pending TPA request.
      *
@@ -143,33 +139,33 @@ public class TpaService {
         if (!config.isTpaEnabled()) {
             return TpaResult.DISABLED;
         }
-        
+
         TpaRequest request = activeRequests.get(target.getUniqueId());
         if (request == null) {
             return TpaResult.NO_REQUEST;
         }
-        
+
         Player sender = Bukkit.getPlayer(request.getSenderUuid());
         if (sender == null || !sender.isOnline()) {
             cancelRequest(target.getUniqueId());
             return TpaResult.SENDER_OFFLINE;
         }
-        
+
         // Perform teleport based on type
         if (request.getType() == TpaType.TPA) {
             // Sender teleports to target
             OwnTeleports.teleport(sender, target.getLocation());
-            sender.sendMessage(plugin.i18n("essentials.teleport.success"));
+            messages.send(sender, messages.key("essentials.teleport.success"));
         } else {
             // Target teleports to sender
             OwnTeleports.teleport(target, sender.getLocation());
-            target.sendMessage(plugin.i18n("essentials.teleport.success"));
+            messages.send(target, messages.key("essentials.teleport.success"));
         }
-        
+
         cancelRequest(target.getUniqueId());
         return TpaResult.ACCEPTED;
     }
-    
+
     /**
      * Denies a pending TPA request.
      *
@@ -181,17 +177,17 @@ public class TpaService {
         if (request == null) {
             return TpaResult.NO_REQUEST;
         }
-        
+
         // Notify sender
         Player sender = Bukkit.getPlayer(request.getSenderUuid());
         if (sender != null && sender.isOnline()) {
-            sender.sendMessage(plugin.i18n("essentials.tpa.denied_notice"));
+            messages.send(sender, messages.key("essentials.tpa.denied_notice"));
         }
-        
+
         cancelRequest(target.getUniqueId());
         return TpaResult.DENIED;
     }
-    
+
     /**
      * Cancels a pending request (called by sender or on timeout).
      *
@@ -199,12 +195,12 @@ public class TpaService {
      */
     public void cancelRequest(UUID targetUuid) {
         activeRequests.remove(targetUuid);
-        BukkitTask task = timeoutTasks.remove(targetUuid);
+        TaskHandle task = timeoutTasks.remove(targetUuid);
         if (task != null) {
             task.cancel();
         }
     }
-    
+
     /**
      * Gets the pending request for a target.
      *
@@ -215,14 +211,14 @@ public class TpaService {
     public TpaRequest getRequest(UUID targetUuid) {
         return activeRequests.get(targetUuid);
     }
-    
+
     /**
      * Checks if a player is on cooldown.
      */
     public boolean isOnCooldown(UUID uuid) {
         return getRemainingCooldownMillis(uuid) > 0;
     }
-    
+
     /**
      * Gets remaining cooldown time in seconds.
      */
@@ -247,48 +243,45 @@ public class TpaService {
         }
         return remaining;
     }
-    
+
     /**
      * Starts a timeout task for auto-expiration.
      */
     private void startTimeoutTask(UUID targetUuid) {
         int timeout = config.getTpaTimeout();
-        
-        BukkitTask task = new BukkitRunnable() {
-            @Override
-            public void run() {
-                TpaRequest request = activeRequests.get(targetUuid);
-                if (request != null) {
-                    // Notify both players
-                    Player sender = Bukkit.getPlayer(request.getSenderUuid());
-                    Player target = Bukkit.getPlayer(targetUuid);
-                    
-                    if (sender != null && sender.isOnline()) {
-                        sender.sendMessage(plugin.i18n("essentials.tpa.expired"));
-                    }
-                    if (target != null && target.isOnline()) {
-                        target.sendMessage(plugin.i18n("essentials.tpa.expired"));
-                    }
-                    
-                    cancelRequest(targetUuid);
+
+        TaskHandle task = scheduler.global().runLater(Ticks.of(timeout * 20L), () -> {
+            TpaRequest request = activeRequests.get(targetUuid);
+            if (request != null) {
+                // Notify both players
+                Player sender = Bukkit.getPlayer(request.getSenderUuid());
+                Player target = Bukkit.getPlayer(targetUuid);
+
+                if (sender != null && sender.isOnline()) {
+                    messages.send(sender, messages.key("essentials.tpa.expired"));
                 }
+                if (target != null && target.isOnline()) {
+                    messages.send(target, messages.key("essentials.tpa.expired"));
+                }
+
+                cancelRequest(targetUuid);
             }
-        }.runTaskLater(bukkitPlugin, timeout * 20L);
-        
+        });
+
         timeoutTasks.put(targetUuid, task);
     }
-    
+
     /**
      * Cleans up when a player quits.
      */
     public void onPlayerQuit(UUID uuid) {
         // Cancel any request where player is target
         cancelRequest(uuid);
-        
+
         // Cancel any request where player is sender
         activeRequests.entrySet().removeIf(entry -> {
             if (entry.getValue().getSenderUuid().equals(uuid)) {
-                BukkitTask task = timeoutTasks.remove(entry.getKey());
+                TaskHandle task = timeoutTasks.remove(entry.getKey());
                 if (task != null) {
                     task.cancel();
                 }
@@ -297,14 +290,14 @@ public class TpaService {
             return false;
         });
     }
-    
+
     /**
      * Cancels every pending request's expiry and forgets the pending requests, so no expiry fires
      * after the module is unloaded (UltiKits/UltiEssentials#51). Called from the module's
      * {@code onUnregister()} hook.
      */
     public void shutdown() {
-        for (BukkitTask task : timeoutTasks.values()) {
+        for (TaskHandle task : timeoutTasks.values()) {
             task.cancel();
         }
         timeoutTasks.clear();
@@ -315,7 +308,7 @@ public class TpaService {
         TPA,        // Sender wants to teleport to target
         TPA_HERE    // Sender wants target to teleport to them
     }
-    
+
     public enum TpaResult {
         SENT,
         ACCEPTED,
@@ -328,7 +321,7 @@ public class TpaService {
         CROSS_WORLD_DISABLED,
         DISABLED
     }
-    
+
     /**
      * Represents a TPA request.
      */
@@ -337,26 +330,26 @@ public class TpaService {
         private final UUID targetUuid;
         private final TpaType type;
         private final long timestamp;
-        
+
         public TpaRequest(UUID senderUuid, UUID targetUuid, TpaType type, long timestamp) {
             this.senderUuid = senderUuid;
             this.targetUuid = targetUuid;
             this.type = type;
             this.timestamp = timestamp;
         }
-        
+
         public UUID getSenderUuid() {
             return senderUuid;
         }
-        
+
         public UUID getTargetUuid() {
             return targetUuid;
         }
-        
+
         public TpaType getType() {
             return type;
         }
-        
+
         public long getTimestamp() {
             return timestamp;
         }

@@ -41,20 +41,20 @@ public class BackCommand extends BaseEssentialsCommand implements Listener {
     @CmdMapping(format = "")
     public void back(@CmdSender Player player) {
         if (!config.isBackEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         Location lastLocation = LAST_LOCATIONS.get(player.getUniqueId());
         if (lastLocation == null) {
-            player.sendMessage(i18n("essentials.back.no_location"));
+            messages.send(player, messages.key("essentials.back.no_location"));
             return;
         }
 
         // /back is one of this module's own teleports: the next /back returns to where this one
         // started, as before (UltiKits/UltiEssentials#39).
         OwnTeleports.teleport(player, lastLocation);
-        player.sendMessage(i18n("essentials.back.success"));
+        messages.send(player, messages.key("essentials.back.success"));
     }
 
     /**
@@ -107,6 +107,6 @@ public class BackCommand extends BaseEssentialsCommand implements Listener {
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.back"));
+        messages.send(sender, messages.key("essentials.help.back"));
     }
 }

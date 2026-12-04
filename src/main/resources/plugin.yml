@@ -4,6 +4,7 @@ main: com.ultikits.plugins.essentials.UltiEssentials
 authors:
   - wisdommen
   - UltiKits Team
-api-version: 640
+api-version: 710
+source-language: zh
 identify-string: ultiessentials
 loadAfter: []

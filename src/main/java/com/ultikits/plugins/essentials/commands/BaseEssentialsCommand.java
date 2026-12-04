@@ -1,18 +1,24 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
  * Base class for all UltiEssentials commands.
- * Provides convenient i18n access and online-player tab completion.
+ * Provides announcement delivery and online-player tab completion.
  * <p>
  * Four further helpers that no command ever called -- a feature-enabled check, a teleport-result
  * message router, and offline/all-player tab completion -- were removed together with the unused
@@ -28,14 +34,19 @@ public abstract class BaseEssentialsCommand extends BaseCommandExecutor {
     @Autowired
     protected UltiToolsPlugin plugin;
 
-    /**
-     * Gets the localized string from the plugin's language file.
-     *
-     * @param key the translation key
-     * @return the localized string
-     */
-    protected String i18n(String key) {
-        return plugin.i18n(key);
+    @Autowired
+    protected Messages messages;
+
+    protected void announce(CommandSender sender, boolean broadcast, Text text) {
+        announce(sender, broadcast, recipient -> messages.render(text, recipient));
+    }
+
+    protected void announce(CommandSender sender, boolean broadcast, Function<Audience, Component> render) {
+        if (broadcast) {
+            MessageText.broadcast(render);
+        } else {
+            sender.sendMessage(render.apply(sender));
+        }
     }
 
     /**
@@ -78,6 +89,6 @@ public abstract class BaseEssentialsCommand extends BaseCommandExecutor {
      */
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.default"));
+        messages.send(sender, messages.key("essentials.help.default"));
     }
 }

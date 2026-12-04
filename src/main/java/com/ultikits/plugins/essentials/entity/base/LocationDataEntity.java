@@ -2,7 +2,7 @@ package com.ultikits.plugins.essentials.entity.base;
 
 import java.util.UUID;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;

@@ -21,9 +21,6 @@ public class TestHelper {
             instanceField.setAccessible(true);
             instanceField.set(null, mock);
 
-            // Mock i18n(String)
-            Mockito.lenient().when(mock.i18n(Mockito.anyString())).thenAnswer(invocation -> invocation.getArgument(0));
-
             // Mock getServer()
             Mockito.lenient().when(mock.getServer()).thenAnswer(invocation -> org.bukkit.Bukkit.getServer());
 

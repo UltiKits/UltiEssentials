@@ -1,10 +1,10 @@
 # UltiEssentials
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-6.4.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.1.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
 
-Requires **UltiTools-API 6.4.0 or later**; an older framework refuses to load this module (it declares `api-version: 640`).
+Requires **UltiTools-API 7.1.0 or later**. If installed, use **PlaceholderAPI 2.12.3 or newer**.
 
-需要 **UltiTools-API 6.4.0 或更高版本**；更早的框架会拒绝加载本模块（本模块声明 `api-version: 640`）。
+需要 **UltiTools-API 7.1.0 或更高版本**。如安装 PlaceholderAPI，请使用 **2.12.3 或更高版本**。
 
 UltiEssentials 是基于 UltiTools-API 框架开发的服务器基础功能插件模块，提供了常用的传送、玩家状态、管理员工具和服务器自定义功能。
 
@@ -84,9 +84,9 @@ These commands never change the separate vanilla IP ban list. A remaining vanill
 
 ### Ban command completion / 封禁命令补全
 
-`/ban` and `/tempban` suggest online names for players and the server console through the framework's sender-aware providers. Players without `ultiessentials.hide.see` do not see vanished targets; non-player senders see every online player. `/tempban` also suggests duration presets matching the typed prefix. `/unban` suggests distinct names from this module's active, unexpired ban records (including the address stored as an IP-only record's name), not the online-player list or vanilla bans. Candidates are prefix-matched without regard to case and go through framework permission/target filtering. If no candidates remain for a non-player sender, UltiTools-API 6.4.0 still permits Bukkit's default online-name fallback.
+`/ban` and `/tempban` suggest online names for players and the server console through the framework's sender-aware providers. Players without `ultiessentials.hide.see` do not see vanished targets; non-player senders see every online player. `/tempban` also suggests duration presets matching the typed prefix. `/unban` suggests distinct names from this module's active, unexpired ban records (including the address stored as an IP-only record's name), not the online-player list or vanilla bans. Candidates are prefix-matched without regard to case and go through framework permission/target filtering. If no active ban matches, `/unban` offers no suggestions, including at the server console.
 
-`/ban`、`/tempban` 通过框架的发送者感知提供器，为玩家和服务器控制台补全在线名字；玩家没有 `ultiessentials.hide.see` 权限时看不到隐身目标，非玩家发送者可看到全部在线玩家。`/tempban` 还会按已输入前缀补全预设时长。`/unban` 补全本模块有效、未过期封禁记录中的去重名称（包括 IP 封禁记录保存为名称的地址），而不是在线玩家或原版封禁名单。候选按前缀匹配、不区分大小写，并经过框架的权限和发送者类型过滤。非玩家请求没有候选时，UltiTools-API 6.4.0 仍允许 Bukkit 回退到默认的在线名字补全。
+`/ban`、`/tempban` 通过框架的发送者感知提供器，为玩家和服务器控制台补全在线名字；玩家没有 `ultiessentials.hide.see` 权限时看不到隐身目标，非玩家发送者可看到全部在线玩家。`/tempban` 还会按已输入前缀补全预设时长。`/unban` 补全本模块有效、未过期封禁记录中的去重名称（包括 IP 封禁记录保存为名称的地址），而不是在线玩家或原版封禁名单。候选按前缀匹配、不区分大小写，并经过框架的权限和发送者类型过滤。没有匹配的有效封禁时，`/unban` 不提供补全，服务器控制台也一样。
 
 ### Commands that take over vanilla commands / 接管原版命令的命令
 
@@ -117,8 +117,8 @@ The sidebar is drawn on a private scoreboard this module assigns to each player 
 
 ## 📦 安装
 
-1. 确保服务器已安装 [UltiTools-API](https://github.com/UltiKits/UltiTools-Reborn) 6.4.0 或更高版本。本模块声明 `api-version: 640`，更早的框架会拒绝加载它
-2. 将 `UltiEssentials-1.0.0.jar` 放入 `plugins/UltiTools/plugins/` 目录
+1. 确保服务器已安装 [UltiTools-API](https://github.com/UltiKits/UltiTools-Reborn) 7.1.0 或更高版本。
+2. 将 UltiEssentials 的 JAR 放入 `plugins/UltiTools/plugins/` 目录。
 3. 重启服务器（`/ul reload` 只重载配置，不会加载新的模块 jar）
 
 **或通过 UPM 安装:**
@@ -268,17 +268,17 @@ UltiEssentials 不提供自动回复，也不读取 `config/autoreply.yml`。关
 
 ## 🌍 多语言支持
 
-UltiEssentials 支持多语言，语言文件位于 `lang/` 目录：
-- `lang/zh.json` - 简体中文
-- `lang/en.json` - English
+UltiEssentials ships English and Simplified Chinese. Set `language: auto` in `plugins/UltiTools/config.yml` to use each player's client language. An existing explicit `en` or `zh` setting is not changed. The console, server-list MOTD, and default scheduled or death commands use `fallback-language`. Run `/ul reload` after editing framework language settings.
 
-UltiTools manages both official files. In-place edits are restored to the shipped text at every start for all shipped languages, and on `/ul reload` or `/ul reload UltiEssentials` for the official language in use (the official base when using a custom name). The previous file is kept beside it as `.bak` (or `.1.bak`, `.2.bak`, etc. if needed), and a WARNING names the file and backup. On the first start after upgrading from a framework version without language-file hash records (before UltiTools-API 6.3.0), each official file that differs from the new jar is backed up and restored even if you never edited it. Both `en.json` and `zh.json` have renamed keys in this module, so when the framework upgrade and this module's JAR swap happen in the same start, those older files produce two backups and two WARNINGs. If you follow the recommended order with a restart in between (framework first, while still running the earlier module version), that start records the unedited earlier files as untouched, and after the JAR swap they are refreshed with no backup and no WARNING. Either way an unedited installation needs no action.
+The built-in `say` schedule follows `fallback-language` without rewriting `config/essentials.yml`. A list containing the old `broadcast` example is treated as custom and still runs as written. If your server no longer provides `/broadcast`, replace the entry with `say` in `features.scheduled-commands.commands`, then reload the module.
 
-To customise messages, copy an official file **inside this module's own** `plugins/UltiTools/pluginConfig/UltiEssentials/lang/` folder under a new name: for example, `zh.json` → `zh-myserver.json`. Start the name with the official language code and a hyphen; the name without `.json` must start with an ASCII letter or digit and contain only ASCII letters, digits, `_` and `-`. Edit the copy and set `language: zh-myserver` in `plugins/UltiTools/config.yml` (one setting shared by the framework and every module). Missing messages come from official `zh`; a module without that custom file uses its official `zh`. A safe name without an official-code prefix, such as `ja`, is still read from this module's `lang/ja.json`, but missing messages use English and a WARNING explains the fallback for each module when its language is loaded. An unsafe name is not read; this module uses English instead. A copy in another module's folder does not customise UltiEssentials.
+To migrate your own translations, copy the edited entries using the [6.x key and text reference](docs/migration-6x-to-7x.md) into `plugins/UltiTools/pluginConfig/UltiEssentials/messages/en.yml` or `zh.yml`. Use named arguments such as `<player>` in place of `%s`, and MiniMessage colors such as `<gold>` in place of legacy color codes. The module does not import `lang/` automatically. Run `/ul reload UltiEssentials` to reload module overrides. Custom text in the scoreboard, MOTD and tab configuration still uses its existing `&` color codes and placeholders; the module neither rewrites those settings when the language changes nor treats them as MiniMessage.
 
-这两个官方语言文件归 UltiTools 管理：每次启动会检查所有自带语言并恢复直接修改过的官方文件；执行 `/ul reload` 或 `/ul reload UltiEssentials` 时，会对当前使用的官方语言（使用自定义名称时则是其对应的官方语言）做相同处理。旧文件在原目录保留为 `.bak`（名称已被占用时使用 `.1.bak`、`.2.bak` 等），一条 WARNING 会指明原文件与备份。首次从没有语言文件哈希记录的框架版本（UltiTools-API 6.3.0 之前）升级后启动时，只要官方文件与新 jar 不同，即使从未手动改过，也会被备份并恢复。本模块的 `en.json` 和 `zh.json` 都改过键名，因此当框架升级与本模块 JAR 替换在同一次启动中完成时，这两个旧文件会产生两个备份与两条 WARNING。若按推荐顺序分两次启动（先升级框架、仍运行旧版本模块并重启），那次启动会把未改动的旧文件记录为未修改，替换 JAR 后它们会直接更新，不产生备份与 WARNING。无论哪种顺序，从未改过语言文件的服务器都无需任何操作。
+UltiEssentials 自带英文和简体中文。把 `plugins/UltiTools/config.yml` 的 `language` 设为 `auto`，即可按玩家的客户端语言显示；升级不会改动已有的 `en` 或 `zh`。控制台、服务器列表 MOTD 及默认定时或死亡命令使用 `fallback-language`。修改框架语言设置后执行 `/ul reload`。
 
-如需自定义消息，请在**本模块自己的** `plugins/UltiTools/pluginConfig/UltiEssentials/lang/` 目录中复制官方文件并改名（例如 `zh.json` → `zh-myserver.json`）。新名称应以官方语言代码加连字符开头；不含 `.json` 的名称必须以 ASCII 字母或数字开头，且只含 ASCII 字母、数字、`_` 和 `-`。修改副本后，在 `plugins/UltiTools/config.yml` 中设置 `language: zh-myserver`（框架和所有模块共用这一个设置）。副本中没有的消息取自官方 `zh`，没有该自定义文件的模块使用其官方 `zh`。`ja` 这类安全但没有官方语言前缀的名称仍会读取本模块的 `lang/ja.json`，但缺少的消息使用英文，各模块加载语言时会以一条 WARNING 解释回退。名称不安全时不会读取该文件，本模块改用英文。放在其他模块目录中的副本不会影响 UltiEssentials。
+内置的 `say` 定时示例跟随 `fallback-language`，不会写回 `config/essentials.yml`。仍含旧 `broadcast` 示例的列表视作自定义，按原样执行。如果服务器已不再提供 `/broadcast`，请在 `features.scheduled-commands.commands` 中手动把该条命令改为 `say`，然后重载模块。
+
+旧翻译请对照 [6.x 键名和原文](docs/migration-6x-to-7x.md)，把自定义项抄到 `plugins/UltiTools/pluginConfig/UltiEssentials/messages/en.yml` 或 `zh.yml`，将 `%s` 换成对应的命名参数（如 `<player>`），将旧颜色码换成 MiniMessage 标记（如 `<gold>`）。模块不会自动导入旧 `lang/`。执行 `/ul reload UltiEssentials` 可重载模块覆盖文件。计分板、MOTD 和 Tab 配置里的自定义内容仍使用原有 `&` 颜色码和占位符；切换语言不会改写这些配置，也不会把它们当作 MiniMessage。
 
 ## Known limitations / 已知限制
 

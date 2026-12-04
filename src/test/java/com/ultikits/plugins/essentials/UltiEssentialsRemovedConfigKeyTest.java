@@ -1,514 +1,356 @@
 package com.ultikits.plugins.essentials;
 
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.plugins.essentials.config.RemovedConfigKeys;
 import com.ultikits.plugins.essentials.config.TabBarConfig;
-import com.ultikits.plugins.essentials.service.EntityIdBackfillService;
-import com.ultikits.plugins.essentials.service.NamePrefixService;
-import com.ultikits.plugins.essentials.service.ScheduledCommandService;
+import com.ultikits.plugins.essentials.listener.TabBarListener;
 import com.ultikits.plugins.essentials.service.ScoreboardService;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import com.ultikits.plugins.essentials.utils.TestHelper;
 import com.ultikits.ultitools.UltiTools;
-import com.ultikits.ultitools.abstracts.ReloadReport;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntry;
-import com.ultikits.ultitools.context.SimpleContainer;
-import com.ultikits.ultitools.exceptions.ConfigurationException;
-import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
-import com.ultikits.ultitools.manager.ConfigManager;
+import com.ultikits.ultitools.config.document.ConfigDocument;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.Objective;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.mockito.ArgumentCaptor;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.io.File;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.atLeast;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 
-/**
- * Recall's former removed-key warning must disappear when #53 makes the switch live again.
- * Exercises real framework file loading and module start/reload, preserving legacy values.
- */
-@DisplayName("Live recall configuration and former removed-key warnings (#53)")
+@UltiToolsTest(UltiEssentials.class)
+@Timeout(25)
 class UltiEssentialsRemovedConfigKeyTest {
-
-    private static final String CONFIG_FILE = "config/essentials.yml";
     private static final String WILD_COOLDOWN = "features.wild.cooldown";
     private static final String RECALL_ENABLED = "features.recall.enabled";
+    private static final String SCOREBOARD_TITLE = "features.scoreboard.title";
+    private static final String SCOREBOARD_LINES = "features.scoreboard.lines";
+    private static final String TITLE_ZH = "&6&l服务器信息";
 
-    @TempDir
-    Path moduleFolder;
+    private ServerMock server;
+    private UltiTools framework;
+    private Path configFile;
+    private Path tabBarFile;
+    private String originalEssentials;
+    private String originalTabBar;
+    private final List<LogRecord> records = new ArrayList<>();
+    private final Logger configurationLogger = Logger.getLogger(AbstractConfigEntity.class.getName());
+    private final Handler capture = new Handler() {
+        @Override
+        public void publish(LogRecord record) {
+            records.add(record);
+        }
 
-    private File configFile;
-    private UltiEssentials plugin;
-    private ConfigManager configManager;
-    private EssentialsConfig config;
-    private PluginLogger logger;
-    private Object previousUltiTools;
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
+        }
+    };
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        previousUltiTools = ultiToolsField().get(null);
-        configFile = moduleFolder.resolve("config").resolve("essentials.yml").toFile();
-        assertThat(configFile.getParentFile().mkdirs()).isTrue();
+    void setUp(ServerMock server) throws Exception {
+        this.server = server;
+        framework = (UltiTools) server.getPluginManager().getPlugin("UltiTools");
+        framework.getConfig().set("language", "auto");
+        framework.getConfig().set("fallback-language", "en");
+        var folder = Path.of(module().getResourceFolderPath(), "config");
+        configFile = folder.resolve("essentials.yml");
+        tabBarFile = folder.resolve("tabbar.yml");
+        originalEssentials = Files.readString(configFile);
+        originalTabBar = Files.readString(tabBarFile);
+        server.getLogger().addHandler(capture);
+        framework.getLogger().addHandler(capture);
+        configurationLogger.addHandler(capture);
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        ultiToolsField().set(null, previousUltiTools);
-        EssentialsTestHelper.tearDown();
-    }
-
-    private static Field ultiToolsField() throws Exception {
-        Field field = UltiTools.class.getDeclaredField("ultiTools");
-        field.setAccessible(true);
-        return field;
-    }
-
-    // ==================== the declaration ====================
-
-    @Test
-    @DisplayName("EssentialsConfig declares both the live wild cooldown and restored recall switch")
-    void configDeclaresWildCooldownAndRecall() {
-        List<String> declared = new ArrayList<>();
-        for (Field field : EssentialsConfig.class.getDeclaredFields()) {
-            ConfigEntry entry = field.getAnnotation(ConfigEntry.class);
-            if (entry != null) {
-                declared.add(entry.path());
-            }
-        }
-        // Control: the reflection reads the real declarations -- a key that stays is found.
-        assertThat(declared).contains("features.wild.enabled", "features.ban.broadcast-ban");
-        assertThat(declared).contains(WILD_COOLDOWN);
-        assertThat(declared).contains(RECALL_ENABLED);
+    void resetConfiguration() throws Exception {
+        server.getLogger().removeHandler(capture);
+        framework.getLogger().removeHandler(capture);
+        configurationLogger.removeHandler(capture);
+        framework.getConfig().set("fallback-language", "en");
+        Files.writeString(tabBarFile, originalTabBar);
+        boot(originalEssentials);
     }
 
     @Test
-    @DisplayName("A fresh install gets both live keys and recall defaults to true")
-    void freshInstallFileCarriesWildCooldownAndRecall() throws Exception {
+    void declaresBothLiveSettingsAndWritesTheirFreshDefaults() throws Exception {
+        assertThat(Arrays.stream(EssentialsConfig.class.getDeclaredFields())
+                .map(field -> field.getAnnotation(ConfigEntry.class)).filter(Objects::nonNull).map(ConfigEntry::path))
+                .contains(WILD_COOLDOWN, RECALL_ENABLED, "features.wild.enabled", "features.ban.broadcast-ban");
+
         boot("");
-
-        YamlConfiguration written = YamlConfiguration.loadConfiguration(configFile);
-        // Control: the framework did write the declared defaults into the empty file.
+        var written = saved(configFile);
         assertThat(written.contains("features.wild.enabled")).isTrue();
         assertThat(written.contains(WILD_COOLDOWN)).isTrue();
         assertThat(written.contains(RECALL_ENABLED)).isTrue();
         assertThat(written.getBoolean(RECALL_ENABLED)).isTrue();
+        assertNoModuleWarnings();
     }
 
-    // ==================== the residual-key warning at start-up ====================
-
-    @Test
-    @DisplayName("Start-up does not report features.wild.cooldown: it is a live, bound key")
-    void startUpDoesNotReportTheLiveWildCooldown() throws Exception {
-        boot("features:\n  wild:\n    cooldown: 5\n");
-
-        assertThat(startUpWarnings()).isEmpty();
-    }
-
-    @Test
-    @DisplayName("Start-up preserves legacy false without a removed-key warning")
-    void startUpPreservesLegacyRecallFalse() throws Exception {
-        boot("features:\n  recall:\n    enabled: false\n");
-
-        assertThat(startUpWarnings()).isEmpty();
-        assertThat(config.isRecallEnabled()).isFalse();
-        assertThat(YamlConfiguration.loadConfiguration(configFile).getBoolean(RECALL_ENABLED)).isFalse();
-    }
-
-    @Test
-    @DisplayName("Both live switches in the file produce no removed-key warning")
-    void startUpReportsNeitherLiveKey() throws Exception {
-        boot("features:\n  wild:\n    cooldown: 5\n  recall:\n    enabled: true\n");
-
-        assertThat(startUpWarnings()).isEmpty();
-        assertThat(YamlConfiguration.loadConfiguration(configFile).getBoolean(RECALL_ENABLED)).isTrue();
-    }
-
-    // ==================== the residual-key warning on /ul reload ====================
-
-    @Test
-    @DisplayName("/ul reload reads restored recall false without a removed-key warning")
-    void reloadReadsLiveRecallSwitch() throws Exception {
-        boot("");
-        assertThat(startUpWarnings()).isEmpty();
-
-        write("features:\n  recall:\n    enabled: false\n");
-        configManager.reloadConfigs(plugin);
-        List<String> warnings = warningsDuring(() -> invokeOnReload(plugin));
-
-        assertThat(warnings).isEmpty();
-        assertThat(YamlConfiguration.loadConfiguration(configFile).getBoolean(RECALL_ENABLED)).isFalse();
-        assertThat(config.isRecallEnabled()).isFalse();
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "features:\n  wild:\n    cooldown: 5\n",
+            "features:\n  wild:\n    cooldown: 5\n  recall:\n    enabled: true\n",
+            "features:\n  wild:\n    enabled: false\n  ban:\n    broadcast-ban: false\n",
+            "features:\n  recall:\n    enabled:\n"
+    })
+    void liveAndUnsetKeysDoNotProduceRemovedKeyWarnings(String yaml) throws Exception {
+        boot(yaml);
+        assertNoModuleWarnings();
+        if (yaml.contains("cooldown: 5")) {
+            assertThat(saved(configFile).getInt(WILD_COOLDOWN)).isEqualTo(5);
+        }
+        if (yaml.contains("enabled: true")) {
+            assertThat(saved(configFile).getBoolean(RECALL_ENABLED)).isTrue();
+        }
     }
 
     @Test
-    void reloadChangesTheAlreadyConstructedRecallCommandWithoutRewritingLegacyFalse() throws Exception {
+    void reloadChangesTheRegisteredRecallCommandAndPreservesLegacyFalse() throws Exception {
         boot("features:\n  recall:\n    enabled: false # operator choice\n");
-        com.ultikits.plugins.essentials.commands.RecallCommand command =
-                new com.ultikits.plugins.essentials.commands.RecallCommand(config);
-        Field field = com.ultikits.plugins.essentials.commands.BaseEssentialsCommand.class.getDeclaredField("plugin");
-        field.setAccessible(true);
-        field.set(command, plugin);
-        org.bukkit.entity.Player sender = mock(org.bukkit.entity.Player.class);
-        command.recall(sender, "Nobody");
-        verify(sender).sendMessage("This feature is disabled");
-        assertThat(new String(Files.readAllBytes(configFile.toPath()), StandardCharsets.UTF_8))
-                .contains("enabled: false # operator choice");
-
-        write("features:\n  recall:\n    enabled: true\n");
-        configManager.reloadConfigs(plugin);
-        org.mockito.Mockito.clearInvocations(sender);
-        command.recall(sender, "Nobody");
-        verify(sender).sendMessage("Player not found or offline");
-        verify(sender, org.mockito.Mockito.never()).sendMessage("This feature is disabled");
-
-        write("features:\n  recall:\n    enabled: false\n");
-        configManager.reloadConfigs(plugin);
-        org.mockito.Mockito.clearInvocations(sender);
-        command.recall(sender, "Nobody");
-        verify(sender).sendMessage("This feature is disabled");
-    }
-
-    @Test
-    @DisplayName("Start-up says the file was not checked, rather than staying silent, when the configuration cannot be read")
-    void startUpSaysSoWhenTheConfigurationCannotBeRead() throws Exception {
-        boot("features:\n  recall:\n    enabled: false\n");
-        plugin.setContext(containerWith(null));
-
-        List<String> warnings = startUpWarnings();
-
-        assertThat(warnings).hasSize(1);
-        assertThat(warnings.get(0))
-                .contains("UltiEssentials")
-                .contains(CONFIG_FILE)
-                .contains("could not read");
-    }
-
-    // ==================== presence read through the framework (UltiKits/UltiEssentials#68) ====================
-
-    @Test
-    @DisplayName("#53: null recall value is not falsely reported as a removed key")
-    void nullRecallDoesNotProduceRemovedKeyWarning() throws Exception {
-        boot("features:\n  recall:\n    enabled:\n");
-
-        assertThat(startUpWarnings()).isEmpty();
-    }
-
-    @Test
-    @DisplayName("#68: a file the framework could not parse reports no removed key -- the framework already logs that it could not load the file")
-    void anUnparseableFileReportsNoRemovedKey() throws Exception {
-        boot("features:\n  recall:\n    enabled: [unclosed\n");
-
-        assertThat(startUpWarnings()).filteredOn(line -> line.contains(RECALL_ENABLED)).isEmpty();
-    }
-
-    @Test
-    @DisplayName("#68: a file the server cannot read reports no removed key")
-    void anUnreadableFileReportsNoRemovedKey() throws Exception {
-        write("features:\n  recall:\n    enabled: false\n");
-        org.junit.jupiter.api.Assumptions.assumeTrue(configFile.setReadable(false, false) && !configFile.canRead(),
-                "the file system lets this user make the file unreadable");
+        assertNoModuleWarnings();
+        assertThat(config().isRecallEnabled()).isFalse();
+        assertThat(saved(configFile).getBoolean(RECALL_ENABLED)).isFalse();
+        assertThat(Files.readString(configFile)).contains("enabled: false # operator choice");
+        var sender = player("RecallModerator", Locale.US);
         try {
-            bootWithoutWriting("en");
-
-            assertThat(startUpWarnings()).filteredOn(line -> line.contains(RECALL_ENABLED)).isEmpty();
+            assertRecallReply(sender, "essentials.error.feature_disabled");
+            reload("features:\n  recall:\n    enabled: true\n");
+            assertThat(config().isRecallEnabled()).isTrue();
+            assertRecallReply(sender, "essentials.error.player_not_found_or_offline");
+            reload("features:\n  recall:\n    enabled: false\n");
+            assertThat(config().isRecallEnabled()).isFalse();
+            assertThat(saved(configFile).getBoolean(RECALL_ENABLED)).isFalse();
+            assertRecallReply(sender, "essentials.error.feature_disabled");
         } finally {
-            assertThat(configFile.setReadable(true, false)).isTrue();
+            sender.disconnect();
         }
     }
 
     @Test
-    @DisplayName("#53: adding the now-live recall key between reloads never reports it removed")
-    void liveRecallRestoredBetweenReloadsIsNotReported() throws Exception {
+    void addingAndRemovingRecallBetweenReloadsDoesNotReportItRemoved() throws Exception {
         boot("");
-        assertThat(startUpWarnings()).isEmpty();
-
-        configManager.reloadConfigs(plugin);
-        assertThat(warningsDuring(() -> invokeOnReload(plugin))).as("first reload, clean file").isEmpty();
-
-        write("features:\n  recall:\n    enabled: true\n");
-        configManager.reloadConfigs(plugin);
-        assertThat(warningsDuring(() -> invokeOnReload(plugin))).isEmpty();
-
-        write("features:\n  wild:\n    enabled: true\n");
-        configManager.reloadConfigs(plugin);
-        assertThat(warningsDuring(() -> invokeOnReload(plugin))).as("third reload, key removed again").isEmpty();
-    }
-
-    // ==================== controls ====================
-
-    @Test
-    @DisplayName("Control: a file with no removed key left in it produces no warning at start-up or reload")
-    void warnsNothingWhenNoRemovedKeyIsLeft() throws Exception {
-        boot("");
-
-        assertThat(startUpWarnings()).isEmpty();
-        assertThat(warningsDuring(() -> invokeOnReload(plugin))).isEmpty();
+        assertNoModuleWarnings();
+        reload(Files.readString(configFile));
+        reload("features:\n  recall:\n    enabled: true\n");
+        reload("features:\n  wild:\n    enabled: true\n");
+        assertThat(config().isRecallEnabled()).isTrue();
     }
 
     @Test
-    @DisplayName("Control: a key this module still reads is not reported as removed")
-    void doesNotWarnAboutAKeyThatIsStillDeclared() throws Exception {
-        boot("features:\n  wild:\n    enabled: false\n  ban:\n    broadcast-ban: false\n");
-
-        assertThat(startUpWarnings()).isEmpty();
-    }
-
-    // ==================== config text materializer (maintainer decision 2026-09-25, UltiKits/UltiEssentials#26) ====================
-
-    @Test
-    @DisplayName("Start-up rewrites a scoreboard title still at an earlier version's shipped default, in the server's language, and saves it")
-    void startUpMaterializesTheShippedScoreboardTitle() throws Exception {
-        boot("features:\n  scoreboard:\n    title: \"&6&l\u670d\u52a1\u5668\u4fe1\u606f\"\n", "en");
-
-        assertThat(startUpWarnings()).isEmpty();
-
-        assertThat(config.getScoreboardTitle()).isEqualTo("&6&lServer Info");
-        assertThat(YamlConfiguration.loadConfiguration(configFile).getString("features.scoreboard.title"))
-                .isEqualTo("&6&lServer Info");
+    void unavailableConfigurationIsDiagnosedRatherThanReportingARemovedKey() {
+        assertThat(RemovedConfigKeys.warningsFor(null, messages())).singleElement().asString()
+                .contains("UltiEssentials", "config/essentials.yml", "could not read");
     }
 
     @Test
-    @DisplayName("Start-up keeps a customised scoreboard title, in memory and in the file")
-    void startUpKeepsACustomisedScoreboardTitle() throws Exception {
-        boot("features:\n  scoreboard:\n    title: \"&bMy Server\"\n", "en");
-
-        assertThat(startUpWarnings()).isEmpty();
-
-        assertThat(config.getScoreboardTitle()).isEqualTo("&bMy Server");
-        assertThat(YamlConfiguration.loadConfiguration(configFile).getString("features.scoreboard.title"))
-                .isEqualTo("&bMy Server");
+    void malformedFileDoesNotProduceRemovedKeyWarnings() throws Exception {
+        var broken = "features:\n  recall:\n    enabled: [unclosed\n";
+        restart(broken);
+        assertThat(records).anyMatch(record -> record.getMessage().contains("invalid YAML"))
+                .noneMatch(record -> record.getMessage().contains(RECALL_ENABLED));
+        assertThat(Files.readString(configFile)).isEqualTo(broken);
     }
 
     @Test
-    @DisplayName("A blank scoreboard title is refused by the framework before this module runs (@NotEmpty), exactly as every released version")
-    void blankScoreboardTitleIsRefusedByTheFramework() {
-        assertThatThrownBy(() -> boot("features:\n  scoreboard:\n    title: \"\"\n", "en"))
-                .isInstanceOf(ConfigurationException.class)
-                .hasMessageContaining("scoreboardTitle");
+    void unreadableFileDoesNotProduceRemovedKeyWarnings() throws Exception {
+        framework.getPluginManager().unregister(module());
+        Files.writeString(configFile, "features:\n  recall:\n    enabled: false\n");
+        assertThat(configFile.toFile().setReadable(false, false)).isTrue();
+        try {
+            assertThat(Files.isReadable(configFile)).isFalse();
+            records.clear();
+            framework.getPluginManager().register(UltiEssentials.class);
+            assertThat(records).anyMatch(record -> record.getMessage().contains("AccessDeniedException"))
+                    .noneMatch(record -> record.getMessage().contains(RECALL_ENABLED));
+        } finally {
+            assertThat(configFile.toFile().setReadable(true, false)).isTrue();
+        }
     }
 
     @Test
-    @DisplayName("Start-up rewrites scoreboard lines still at the list earlier versions shipped, in the server's language, and saves them")
-    void startUpMaterializesTheShippedScoreboardLines() throws Exception {
-        boot("features:\n  scoreboard:\n    lines:\n"
-                + "    - \"&7\u6b22\u8fce, &e%player_name%\"\n    - \"&7\"\n"
-                + "    - \"&6\u5728\u7ebf\u73a9\u5bb6: &f%online_players%/%max_players%\"\n"
-                + "    - \"&6\u5f53\u524d\u4e16\u754c: &f%player_world%\"\n    - \"&7\"\n"
-                + "    - \"&6\u751f\u547d\u503c: &c%player_health%\"\n    - \"&6\u9965\u997f\u503c: &a%player_food%\"\n"
-                + "    - \"&6\u7b49\u7ea7: &e%player_level%\"\n    - \"&7\"\n    - \"&ewww.example.com\"\n", "en");
-
-        assertThat(startUpWarnings()).isEmpty();
-
-        List<String> expected = java.util.Arrays.asList(
-                "&7Welcome, &e%player_name%", "&7", "&6Online: &f%online_players%/%max_players%",
-                "&6World: &f%player_world%", "&7", "&6Health: &c%player_health%", "&6Food: &a%player_food%",
-                "&6Level: &e%player_level%", "&7", "&ewww.example.com");
-        assertThat(config.getScoreboardLines()).containsExactlyElementsOf(expected);
-        assertThat(YamlConfiguration.loadConfiguration(configFile).getStringList("features.scoreboard.lines"))
-                .containsExactlyElementsOf(expected);
+    void blankScoreboardTitleStillRefusesRegistration() throws Exception {
+        assertThat(restart("features:\n  scoreboard:\n    title: \"\"\n")).isFalse();
+        assertThat(records).anyMatch(record -> record.getMessage().contains("scoreboardTitle"));
+        assertThat(saved(configFile).getString(SCOREBOARD_TITLE)).isEmpty();
     }
 
     @Test
-    @DisplayName("An empty scoreboard-lines list is kept empty, exactly as at origin/master: never materialized")
-    void emptyScoreboardLinesAreNeverMaterialized() throws Exception {
-        boot("features:\n  scoreboard:\n    lines: []\n", "en");
-
-        assertThat(startUpWarnings()).isEmpty();
-
-        assertThat(config.getScoreboardLines()).isEmpty();
-        assertThat(YamlConfiguration.loadConfiguration(configFile).getStringList("features.scoreboard.lines")).isEmpty();
+    void retainsCustomScoreboardTitleAndEmptyLines() throws Exception {
+        boot("features:\n  scoreboard:\n    title: '&bMy Server'\n    lines: []\n");
+        assertNoModuleWarnings();
+        assertThat(config().getScoreboardTitle()).isEqualTo("&bMy Server");
+        assertThat(config().getScoreboardLines()).isEmpty();
+        assertThat(saved(configFile).getString(SCOREBOARD_TITLE)).isEqualTo("&bMy Server");
+        assertThat(saved(configFile).getStringList(SCOREBOARD_LINES)).isEmpty();
     }
 
     @Test
-    @DisplayName("Start-up rewrites a tab-list header and footer still at the shipped default, in the server's language, and saves tabbar.yml")
-    void startUpMaterializesTheShippedTabBarText() throws Exception {
-        File tabBarFile = moduleFolder.resolve("config").resolve("tabbar.yml").toFile();
-        Files.write(tabBarFile.toPath(), ("tabbar:\n  header: \"&6=== \u670d\u52a1\u5668\u540d\u79f0 ===\"\n"
-                + "  footer: \"&7\u5728\u7ebf: &e%online%&7/&e%max%\"\n").getBytes(StandardCharsets.UTF_8));
-        boot("features:\n  scoreboard:\n    title: \"&bMy Server\"\n", "en");
-        TabBarConfig tabBar = new TabBarConfig();
-        configManager.register(plugin, tabBar);
-        plugin.getContext().registerType(TabBarConfig.class, tabBar);
-
-        assertThat(startUpWarnings()).isEmpty();
-
-        assertThat(tabBar.getHeader()).isEqualTo("&6=== Server Name ===");
-        assertThat(tabBar.getFooter()).isEqualTo("&7Online: &e%online%&7/&e%max%");
-        YamlConfiguration saved = YamlConfiguration.loadConfiguration(tabBarFile);
-        assertThat(saved.getString("tabbar.header")).isEqualTo("&6=== Server Name ===");
-        assertThat(saved.getString("tabbar.footer")).isEqualTo("&7Online: &e%online%&7/&e%max%");
+    void showsOldShippedScoreboardTitleAndLinesInEitherLanguageWithoutWritingThemBack() throws Exception {
+        var shippedLines = List.of("&7欢迎, &e%player_name%", "&7", "&6在线玩家: &f%online_players%/%max_players%",
+                "&6当前世界: &f%player_world%", "&7", "&6生命值: &c%player_health%", "&6饥饿值: &a%player_food%",
+                "&6等级: &e%player_level%", "&7", "&ewww.example.com");
+        var yaml = saved(configFile);
+        yaml.set(SCOREBOARD_TITLE, TITLE_ZH);
+        yaml.set(SCOREBOARD_LINES, shippedLines);
+        yaml.set("features.scoreboard.auto-enable", false);
+        boot(yaml.saveToString());
+        assertNoModuleWarnings();
+        assertThat(config().getScoreboardTitle()).isEqualTo(TITLE_ZH);
+        assertThat(config().getScoreboardLines()).containsExactlyElementsOf(shippedLines);
+        var english = player("LayoutEnglish", Locale.US);
+        var chinese = player("LayoutChinese", Locale.SIMPLIFIED_CHINESE);
+        try {
+            assertThat(sidebar(english).displayName())
+                    .isEqualTo(Component.text("Server Info", NamedTextColor.GOLD, TextDecoration.BOLD));
+            assertThat(sidebar(chinese).displayName())
+                    .isEqualTo(Component.text("服务器信息", NamedTextColor.GOLD, TextDecoration.BOLD));
+            assertThat(sidebar(english).getScore("§7Welcome, §eLayoutEnglish").isScoreSet()).isTrue();
+            assertThat(sidebar(chinese).getScore("§7欢迎, §eLayoutChinese").isScoreSet()).isTrue();
+        } finally {
+            english.disconnect();
+            chinese.disconnect();
+        }
+        String before = Files.readString(configFile);
+        framework.getConfig().set("fallback-language", "zh");
+        boot(before);
+        assertNoModuleWarnings();
+        assertThat(ConfigDocument.parse(Files.readString(configFile)).toPlain())
+                .isEqualTo(ConfigDocument.parse(before).toPlain());
+        assertThat(saved(configFile).getString(SCOREBOARD_TITLE)).isEqualTo(TITLE_ZH);
+        assertThat(saved(configFile).getStringList(SCOREBOARD_LINES)).containsExactlyElementsOf(shippedLines);
     }
 
-    @Test
-    @DisplayName("A blank tab-list header and footer are kept blank, exactly as at origin/master: never materialized (neither field carries @NotEmpty)")
-    void blankTabBarTextIsNeverMaterialized() throws Exception {
-        File tabBarFile = moduleFolder.resolve("config").resolve("tabbar.yml").toFile();
-        Files.write(tabBarFile.toPath(), "tabbar:\n  header: \"\"\n  footer: \"\"\n".getBytes(StandardCharsets.UTF_8));
-        boot("", "en");
-        TabBarConfig tabBar = new TabBarConfig();
-        configManager.register(plugin, tabBar);
-        plugin.getContext().registerType(TabBarConfig.class, tabBar);
-
-        assertThat(startUpWarnings()).isEmpty();
-
-        assertThat(tabBar.getHeader()).isEmpty();
-        assertThat(tabBar.getFooter()).isEmpty();
-        YamlConfiguration saved = YamlConfiguration.loadConfiguration(tabBarFile);
-        assertThat(saved.getString("tabbar.header")).isEmpty();
-        assertThat(saved.getString("tabbar.footer")).isEmpty();
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void showsOldShippedTabTextInTheViewerLanguageAndRetainsBlankText(boolean blank) throws Exception {
+        String header = blank ? "" : "&6=== 服务器名称 ===";
+        String footer = blank ? "" : "&7在线: &e%online%&7/&e%max%";
+        var original = Files.readString(tabBarFile);
+        try {
+            var tab = saved(tabBarFile);
+            tab.set("tabbar.header", header);
+            tab.set("tabbar.footer", footer);
+            tab.save(tabBarFile.toFile());
+            boot(Files.readString(configFile));
+            assertNoModuleWarnings();
+            var config = module().getContext().getBean(TabBarConfig.class);
+            assertThat(config.getHeader()).isEqualTo(header);
+            assertThat(config.getFooter()).isEqualTo(footer);
+            var viewer = new PlayerMock(server, "TabViewer") {
+                @Override
+                public void sendPlayerListHeaderAndFooter(Component headline, Component footline) {
+                    var legacy = LegacyComponentSerializer.legacySection();
+                    setPlayerListHeaderFooter(legacy.serialize(headline), legacy.serialize(footline));
+                }
+            };
+            viewer.setLocale(Locale.US);
+            server.addPlayer(viewer);
+            try {
+                module().getContext().getBean(TabBarListener.class).updateTabBar(viewer);
+                assertThat(viewer.getPlayerListHeader()).isEqualTo(blank ? "" : "§6=== Server Name ===");
+                assertThat(viewer.getPlayerListFooter()).isEqualTo(blank ? "" : "§7Online: §e1§7/§e" + server.getMaxPlayers());
+            } finally {
+                viewer.disconnect();
+            }
+            assertThat(saved(tabBarFile).getString("tabbar.header")).isEqualTo(header);
+            assertThat(saved(tabBarFile).getString("tabbar.footer")).isEqualTo(footer);
+        } finally {
+            Files.writeString(tabBarFile, original);
+        }
     }
 
-    @Test
-    @DisplayName("Start-up rewrites the scoreboard title in Chinese under language: zh, and saves nothing when it is already the Chinese shipped default")
-    void startUpMaterializesInChineseUnderZh() throws Exception {
-        boot("", "zh");
-
-        assertThat(startUpWarnings()).isEmpty();
-
-        // A fresh install's Java default is the Chinese shipped text (the last version shipped it in
-        // Chinese), so under language: zh nothing changes and the framework's own first-start write
-        // already matches -- no second save.
-        assertThat(config.getScoreboardTitle()).isEqualTo("&6&l\u670d\u52a1\u5668\u4fe1\u606f");
-        assertThat(YamlConfiguration.loadConfiguration(configFile).getString("features.scoreboard.title"))
-                .isEqualTo("&6&l\u670d\u52a1\u5668\u4fe1\u606f");
+    private UltiEssentials module() {
+        return framework.getPluginManager().getPluginList().stream()
+                .filter(UltiEssentials.class::isInstance).map(UltiEssentials.class::cast).findFirst().orElseThrow();
     }
 
-    @Test
-    @DisplayName("A second start-up materializes nothing: the file already holds the current-language text")
-    void aSecondStartUpMaterializesNothing() throws Exception {
-        boot("features:\n  scoreboard:\n    title: \"&6&l\u670d\u52a1\u5668\u4fe1\u606f\"\n", "en");
-
-        assertThat(startUpWarnings()).isEmpty();
-        assertThat(config.getScoreboardTitle()).isEqualTo("&6&lServer Info");
-
-        // registerSelf() again, against the file this module itself just wrote.
-        assertThat(startUpWarnings()).isEmpty();
-
-        assertThat(config.getScoreboardTitle()).isEqualTo("&6&lServer Info");
+    private EssentialsConfig config() {
+        return module().getContext().getBean(EssentialsConfig.class);
     }
 
-    // ==================== helpers ====================
+    private Messages messages() {
+        return module().getContext().getBean(Messages.class);
+    }
 
-    /**
-     * {@link #boot(String, String)} under {@code language: en}, the framework's default -- every
-     * existing case in this file (removed-key warnings, wild cooldown) is language-independent, and the
-     * config text materializer's own cases pass their language explicitly.
-     */
+    private boolean restart(String yaml) throws Exception {
+        framework.getPluginManager().getPluginList().stream().filter(UltiEssentials.class::isInstance).findFirst()
+                .ifPresent(framework.getPluginManager()::unregister);
+        Files.writeString(configFile, yaml);
+        records.clear();
+        return framework.getPluginManager().register(UltiEssentials.class);
+    }
+
     private void boot(String yaml) throws Exception {
-        boot(yaml, "en");
+        assertThat(restart(yaml)).withFailMessage(() -> records.stream().map(LogRecord::getMessage).toList().toString())
+                .isTrue();
     }
 
-    /**
-     * Loads {@code config/essentials.yml} with the given content through the framework's real
-     * {@link ConfigManager}, exactly as a server start does, and registers the loaded configuration
-     * in the module's container. The start-up data repair and the three services a reload restarts
-     * are present as no-op beans, so the only warnings start-up or a reload can log are the ones
-     * under test. {@code language} is what {@code registerSelf()}'s config-text materializer
-     * ({@code UltiToolsPlugin#getLanguageCode()}) reads from the framework's own {@code config.yml}.
-     */
-    private void boot(String yaml, String language) throws Exception {
-        write(yaml);
-        bootWithoutWriting(language);
+    private void reload(String yaml) throws Exception {
+        Files.writeString(configFile, yaml);
+        records.clear();
+        module().reloadSelf();
+        assertNoModuleWarnings();
     }
 
-    /** {@link #boot(String, String)} over whatever {@code config/essentials.yml} already holds. */
-    private void bootWithoutWriting(String language) throws Exception {
-        plugin = mock(UltiEssentials.class, CALLS_REAL_METHODS);
-        setResourceFolderPath(plugin, moduleFolder.toString());
-        logger = mock(PluginLogger.class);
-        doReturn(logger).when(plugin).getLogger();
-        doAnswer(CatalogueText.answer("en")).when(plugin).i18n(anyString());
-
-        TestHelper.mockUltiToolsInstance();
-        YamlConfiguration frameworkConfig = new YamlConfiguration();
-        frameworkConfig.set("language", language);
-        lenient().when(UltiTools.getInstance().getConfig()).thenReturn(frameworkConfig);
-
-        config = new EssentialsConfig();
-        configManager = new ConfigManager();
-        configManager.register(plugin, config);
-
-        plugin.setContext(containerWith(config));
+    private void assertNoModuleWarnings() {
+        assertThat(records).noneMatch(record -> record.getLevel().intValue() >= Level.WARNING.intValue()
+                && record.getMessage().contains("[UltiEssentials]"));
     }
 
-    /**
-     * The module's container with the given configuration bean ({@code null} for none), plus the
-     * start-up data repair and the three services a reload restarts as no-op beans.
-     */
-    private static SimpleContainer containerWith(EssentialsConfig configBean) {
-        SimpleContainer container = new SimpleContainer();
-        if (configBean != null) {
-            container.registerType(EssentialsConfig.class, configBean);
+    private PlayerMock player(String name, Locale locale) {
+        if (server.getWorlds().isEmpty()) {
+            server.addSimpleWorld("config_reload");
         }
-        container.registerType(EntityIdBackfillService.class, mock(EntityIdBackfillService.class));
-        // The three services onReload() restarts, as no-ops, so a reload logs no "could not reach"
-        // warning of its own and the only warnings left are the ones under test.
-        container.registerType(ScheduledCommandService.class, mock(ScheduledCommandService.class));
-        container.registerType(ScoreboardService.class, mock(ScoreboardService.class));
-        container.registerType(NamePrefixService.class, mock(NamePrefixService.class));
-        return container;
+        var player = server.addPlayer(name);
+        player.setLocale(locale);
+        player.setOp(true);
+        while (player.nextComponentMessage() != null) {
+        }
+        return player;
     }
 
-    private List<String> startUpWarnings() throws Exception {
-        return warningsDuring(() -> assertThat(plugin.registerSelf()).isTrue());
+    private Objective sidebar(PlayerMock player) {
+        module().getContext().getBean(ScoreboardService.class).enableScoreboard(player);
+        return Objects.requireNonNull(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR));
     }
 
-    private List<String> warningsDuring(ThrowingRunnable action) throws Exception {
-        org.mockito.Mockito.clearInvocations(logger);
-        action.run();
-        ArgumentCaptor<String> warned = ArgumentCaptor.forClass(String.class);
-        verify(logger, atLeast(0)).warn(warned.capture());
-        return new ArrayList<>(warned.getAllValues());
+    private void assertRecallReply(PlayerMock player, String key) {
+        assertThat(player.performCommand("recall Nobody")).isTrue();
+        Messages catalogue = messages();
+        new MessageAssertions(catalogue).assertMessage(player, catalogue.key(key));
+        assertThat(player.nextComponentMessage()).isNull();
     }
 
-    private void write(String content) throws Exception {
-        Files.write(configFile.toPath(), content.getBytes(StandardCharsets.UTF_8));
-    }
-
-    @FunctionalInterface
-    private interface ThrowingRunnable {
-        void run() throws Exception;
-    }
-
-    // onReload(ReloadReport) is protected in the framework's package; reloadSelf() calls it virtually
-    // with a fresh report, and so does this reflective call, so it reaches whatever this module
-    // declares (UltiKits/UltiEssentials#66).
-    @SuppressWarnings("PMD.AvoidAccessibilityAlteration") // invokes the protected framework hook as reloadSelf() does
-    private static void invokeOnReload(UltiToolsPlugin plugin) throws Exception {
-        Method hook = UltiToolsPlugin.class.getDeclaredMethod("onReload", ReloadReport.class);
-        hook.setAccessible(true);
-        hook.invoke(plugin, new ReloadReport());
-    }
-
-    // No supported setter exists: the field is private, its accessors are protected final, and the
-    // only public constructor that takes the path also builds the language catalogue from disk.
-    @SuppressWarnings("PMD.AvoidAccessibilityAlteration") // points the module's config folder at a temp directory
-    private static void setResourceFolderPath(UltiToolsPlugin plugin, String path) throws Exception {
-        Field field = UltiToolsPlugin.class.getDeclaredField("resourceFolderPath");
-        field.setAccessible(true);
-        field.set(plugin, path);
+    private static YamlConfiguration saved(Path file) {
+        return YamlConfiguration.loadConfiguration(file.toFile());
     }
 }

@@ -1,7 +1,7 @@
 package com.ultikits.plugins.essentials.service;
 
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
 import com.google.gson.Gson;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.BanData;
 import com.ultikits.plugins.essentials.entity.ChestLockData;
@@ -9,22 +9,21 @@ import com.ultikits.plugins.essentials.entity.HomeData;
 import com.ultikits.plugins.essentials.entity.WarpData;
 import com.ultikits.plugins.essentials.entity.base.UuidKeyedDataEntity;
 import com.ultikits.plugins.essentials.service.EntityIdBackfillService.Outcome;
-import com.ultikits.plugins.essentials.utils.MockBukkitHelper;
 import java.util.Arrays;
 import com.ultikits.plugins.essentials.utils.SilentlyFailingStore;
-import com.ultikits.plugins.essentials.utils.TestHelper;
 import com.ultikits.ultitools.abstracts.data.BaseDataEntity;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.interfaces.Cached;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.impl.data.json.SimpleJsonDataOperator;
-import org.junit.jupiter.api.AfterEach;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockbukkit.mockbukkit.MockBukkit;
 
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 
@@ -44,7 +43,6 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
@@ -66,6 +64,7 @@ import static org.mockito.Mockito.mock;
  */
 @DisplayName("Start-up primary-key repair (UltiKits/UltiEssentials#34)")
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
+@UltiToolsTest(UltiEssentials.class)
 class EntityIdBackfillServiceTest {
 
     private static final Gson GSON = new Gson();
@@ -75,25 +74,20 @@ class EntityIdBackfillServiceTest {
 
     private EntityIdBackfillService backfill;
 
+    @Autowired
+    private Messages messages;
+
     @BeforeEach
-    void setUp() {
-        MockBukkitHelper.clearForeignServer();
-        MockBukkit.mock();
-        TestHelper.mockUltiToolsInstance();
+    void setUp() throws ReflectiveOperationException {
         backfill = new EntityIdBackfillService();
-        // The repair's console lines come from the module's catalogue; answer from the real en one.
-        try {
-            java.lang.reflect.Field field = EntityIdBackfillService.class.getDeclaredField("plugin");
-            field.setAccessible(true); // NOPMD - injected by the container in production
-            field.set(backfill, CatalogueText.plugin("en"));
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+        setBackfillField("messages", messages);
     }
 
-    @AfterEach
-    void tearDown() {
-        MockBukkitHelper.safeUnmock();
+    @SuppressWarnings("PMD.AvoidAccessibilityAlteration")
+    private void setBackfillField(String name, Object value) throws ReflectiveOperationException {
+        var field = EntityIdBackfillService.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(backfill, value);
     }
 
     @Nested
@@ -418,11 +412,10 @@ class EntityIdBackfillServiceTest {
          * during the same run sees what the first one wrote.
          */
         private void wire(boolean enabled) throws Exception {
-            EssentialsConfig config = mock(EssentialsConfig.class);
-            lenient().when(config.isDataRepairEnabled()).thenReturn(enabled);
+            EssentialsConfig config = new EssentialsConfig();
+            config.setDataRepairEnabled(enabled);
 
             UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
-            lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
             lenient().when(plugin.getDataOperator(HomeData.class))
                 .thenReturn(operatorOver("homes", HomeData.class));
             lenient().when(plugin.getDataOperator(WarpData.class))
@@ -436,12 +429,6 @@ class EntityIdBackfillServiceTest {
             setBackfillField("config", config);
         }
 
-        @SuppressWarnings("PMD.AvoidAccessibilityAlteration")
-        void setBackfillField(String name, Object value) throws Exception {
-            java.lang.reflect.Field field = EntityIdBackfillService.class.getDeclaredField(name);
-            field.setAccessible(true);
-            field.set(backfill, value);
-        }
     }
 
     @Nested

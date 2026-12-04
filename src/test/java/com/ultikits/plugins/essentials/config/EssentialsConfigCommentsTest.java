@@ -1,16 +1,19 @@
 package com.ultikits.plugins.essentials.config;
 
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
+import com.ultikits.plugins.essentials.UltiEssentials;
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.ConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntry;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import org.mockbukkit.mockbukkit.ServerMock;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -29,15 +32,13 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 /**
  * The comments above the keys of this module's five configuration files come from the module's
  * language files, so a server set to English writes English comments (UltiKits/UltiEssentials#67;
  * framework UltiTools-Reborn#542, rewritten in the current language on every write of the file by the
  * maintainer's decision of 2026-09-29). Every case runs the framework's real load
- * ({@code AbstractConfigEntity#init}) on a temporary folder and answers {@code i18n} from the module's
- * real catalogues.
+ * ({@code AbstractConfigEntity#init}) through the testkit with the module's real catalogues.
  * <p>
  * The expected texts come from {@code src/test/resources/config/config-comments.tsv}: each comment as
  * master {@code 0875d16} wrote it (or release {@code v1.0.0} for the restored recall switch), its English
@@ -47,23 +48,37 @@ import static org.mockito.Mockito.mock;
  * 注释从语言文件取：英文服务器写入英文注释，中文服务器写入与之前完全相同的中文注释；升级时只改注释，不改值。
  */
 @DisplayName("config comments are written in the server's language (#67)")
+@UltiToolsTest(UltiEssentials.class)
 class EssentialsConfigCommentsTest {
 
     /** The five configuration classes, each with the file it writes. */
     private static final List<Supplier<AbstractConfigEntity>> CONFIGS = Arrays.<Supplier<AbstractConfigEntity>>asList(
             EssentialsConfig::new, LobbyConfig::new, MotdConfig::new, SpawnConfig::new, TabBarConfig::new);
 
-    @TempDir
-    Path tempDir;
+    @Autowired
+    private UltiEssentials module;
+
+    @Autowired
+    private Messages messages;
+
+    private final Map<Path, String> original = new LinkedHashMap<>();
+    private JavaPlugin framework;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
+    void setUp(ServerMock server) throws IOException {
+        framework = (JavaPlugin) server.getPluginManager().getPlugin("UltiTools");
+        for (var supplier : CONFIGS) {
+            Path file = configPath(fileOf(supplier.get()));
+            original.put(file, Files.readString(file));
+            Files.delete(file);
+        }
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void tearDown() throws IOException {
+        for (var entry : original.entrySet()) {
+            Files.writeString(entry.getKey(), entry.getValue());
+        }
     }
 
     /** One fixture row. */
@@ -144,15 +159,15 @@ class EssentialsConfigCommentsTest {
     @DisplayName("the catalogues hold exactly these texts: zh the comment master wrote, en its translation")
     void theCataloguesHoldTheseTexts() throws Exception {
         for (Row row : rows()) {
-            assertThat(CatalogueText.entries("zh").get(row.key)).as("zh " + row.key).isEqualTo(row.zh);
-            assertThat(CatalogueText.entries("en").get(row.key)).as("en " + row.key).isEqualTo(row.en);
+            assertThat(message("zh", row.key)).as("zh " + row.key).isEqualTo(row.zh);
+            assertThat(message("en", row.key)).as("en " + row.key).isEqualTo(row.en);
         }
     }
 
     // ==================== the written files ====================
 
     @Test
-    @DisplayName("a fresh install under language: en writes the English comment above every key, and no Chinese comment")
+    @DisplayName("a fresh install with fallback-language: en writes the English comment above every key, and no Chinese comment")
     void freshInstallWritesEnglishComments() throws Exception {
         for (Supplier<AbstractConfigEntity> config : CONFIGS) {
             AbstractConfigEntity entity = load(config, "en");
@@ -166,7 +181,7 @@ class EssentialsConfigCommentsTest {
     }
 
     @Test
-    @DisplayName("a fresh install under language: zh writes the Chinese comment above every key, the text master wrote")
+    @DisplayName("a fresh install with fallback-language: zh writes the Chinese comment above every key, the text master wrote")
     void freshInstallWritesChineseComments() throws Exception {
         for (Supplier<AbstractConfigEntity> config : CONFIGS) {
             AbstractConfigEntity entity = load(config, "zh");
@@ -183,7 +198,7 @@ class EssentialsConfigCommentsTest {
         // The file a server running master holds: the Chinese comments master wrote (the zh catalogue
         // text, verbatim, as the case above proves) with an operator-edited value.
         load(EssentialsConfig::new, "zh");
-        File file = new File(tempDir.toFile(), "config/essentials.yml");
+        File file = configPath("config/essentials.yml").toFile();
         String chinese = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)
                 .replace("default-max-homes: 3", "default-max-homes: 7");
         assertThat(chinese).as("precondition: the value was edited").contains("default-max-homes: 7");
@@ -223,7 +238,7 @@ class EssentialsConfigCommentsTest {
             }
         }
         assertThat(row).as("control: the fixture has the row").isNotNull();
-        File file = new File(tempDir.toFile(), "config/essentials.yml");
+        File file = configPath("config/essentials.yml").toFile();
         for (String language : new String[] {"en", "zh"}) {
             for (String old : new String[] {V1_WILD_COOLDOWN_COMMENT, V1_WILD_COOLDOWN_COMMENT + "!"}) {
                 Files.deleteIfExists(file.toPath());
@@ -253,7 +268,7 @@ class EssentialsConfigCommentsTest {
         assertThat(row).as("control: the fixture has the restored recall row").isNotNull();
         // Byte-exact text from v1.0.0's EssentialsConfig annotation (the generated default).
         assertThat(row.historical).isEqualTo("启用 /recall 召回命令");
-        File file = new File(tempDir.toFile(), "config/essentials.yml");
+        File file = configPath("config/essentials.yml").toFile();
         for (String language : new String[] {"en", "zh"}) {
             for (String old : new String[] {row.historical, row.historical + "!"}) {
                 Files.deleteIfExists(file.toPath());
@@ -281,35 +296,29 @@ class EssentialsConfigCommentsTest {
 
     // ==================== helpers ====================
 
-    /** Loads one configuration through the framework's real {@code init}, answering {@code i18n} in {@code language}. */
     private AbstractConfigEntity load(Supplier<AbstractConfigEntity> config, String language) throws IOException {
-        final org.mockito.stubbing.Answer<String> text = CatalogueText.answer(language);
-        // getConfigFile is protected final, so it is answered by name rather than stubbed. The module's own
-        // class is mocked so that shippedCatalogueTexts, which the framework (UltiTools-API 6.3.0) uses to tell
-        // its own comments from an operator's, really reads this module's shipped catalogues: an old comment
-        // is replaced only when it equals one of them (maintainer decision 2026-10-04).
-        UltiToolsPlugin plugin = mock(com.ultikits.plugins.essentials.UltiEssentials.class, invocation -> {
-            switch (invocation.getMethod().getName()) {
-                case "i18n":
-                    return text.answer(invocation);
-                case "getPluginName":
-                    return "UltiEssentials";
-                case "getConfigFile":
-                    return new File(tempDir.toFile(), invocation.<String>getArgument(0));
-                case "shippedCatalogueTexts":
-                    return invocation.callRealMethod();
-                default:
-                    return org.mockito.Answers.RETURNS_DEFAULTS.answer(invocation);
-            }
-        });
+        fallback(language);
         AbstractConfigEntity entity = config.get();
-        Files.createDirectories(new File(tempDir.toFile(), fileOf(entity)).getParentFile().toPath());
-        entity.init(plugin);
+        entity.init(module);
         return entity;
     }
 
+    private String message(String language, String key) {
+        fallback(language);
+        return MessageText.fallback(messages, key);
+    }
+
+    private void fallback(String language) {
+        framework.getConfig().set("language", "auto");
+        framework.getConfig().set("fallback-language", language);
+    }
+
+    private Path configPath(String suffix) {
+        return Path.of(module.getResourceFolderPath(), suffix);
+    }
+
     private String read(AbstractConfigEntity entity) throws IOException {
-        return new String(Files.readAllBytes(new File(tempDir.toFile(), fileOf(entity)).toPath()), StandardCharsets.UTF_8);
+        return new String(Files.readAllBytes(configPath(fileOf(entity))), StandardCharsets.UTF_8);
     }
 
     /**

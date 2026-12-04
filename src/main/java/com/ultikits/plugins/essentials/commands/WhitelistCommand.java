@@ -1,6 +1,9 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.MessageKey;
+import com.ultikits.ultitools.text.Text;
 import com.ultikits.ultitools.annotations.command.*;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -33,32 +36,32 @@ public class WhitelistCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "add <player>")
     public void add(@CmdSender CommandSender sender, @CmdParam("player") String playerName) {
         if (!config.isWhitelistEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         String trimmedName = playerName == null ? null : playerName.trim();
-        String rejection = rejectInvalidPlayerName(trimmedName);
+        MessageKey rejection = rejectInvalidPlayerName(trimmedName);
         if (rejection != null) {
-            sender.sendMessage(rejection);
+            messages.send(sender, rejection);
             return;
         }
 
         OfflinePlayer target = Bukkit.getOfflinePlayer(trimmedName);
 
         if (target == null) {
-            sender.sendMessage(i18n("essentials.whitelist.player_not_found"));
+            messages.send(sender, messages.key("essentials.whitelist.player_not_found"));
             return;
         }
 
         target.setWhitelisted(true);
-        sender.sendMessage(String.format(i18n("essentials.whitelist.added"), target.getName()));
+        messages.send(sender, messages.key("essentials.whitelist.added"), Arg.string("player", target.getName()));
     }
 
     @CmdMapping(format = "remove <player>")
     public void remove(@CmdSender CommandSender sender, @CmdParam("player") String playerName) {
         if (!config.isWhitelistEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
@@ -79,12 +82,12 @@ public class WhitelistCommand extends BaseEssentialsCommand {
                 .orElse(null);
 
         if (target == null) {
-            sender.sendMessage(i18n("essentials.whitelist.player_not_found"));
+            messages.send(sender, messages.key("essentials.whitelist.player_not_found"));
             return;
         }
 
         target.setWhitelisted(false);
-        sender.sendMessage(String.format(i18n("essentials.whitelist.removed"), target.getName()));
+        messages.send(sender, messages.key("essentials.whitelist.removed"), Arg.string("player", target.getName()));
     }
 
     /**
@@ -102,12 +105,12 @@ public class WhitelistCommand extends BaseEssentialsCommand {
      * @return an i18n-ready refusal message if the name is empty, blank, or longer than the
      *         platform allows; {@code null} if the name is fine to resolve
      */
-    private String rejectInvalidPlayerName(String playerName) {
+    private MessageKey rejectInvalidPlayerName(String playerName) {
         if (playerName == null || playerName.isEmpty()) {
-            return i18n("essentials.whitelist.name_empty");
+            return messages.key("essentials.whitelist.name_empty");
         }
         if (playerName.length() > MAX_PLAYER_NAME_LENGTH) {
-            return i18n("essentials.whitelist.name_too_long");
+            return messages.key("essentials.whitelist.name_too_long");
         }
         return null;
     }
@@ -115,13 +118,13 @@ public class WhitelistCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "list")
     public void list(@CmdSender CommandSender sender) {
         if (!config.isWhitelistEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         Set<OfflinePlayer> whitelisted = Bukkit.getWhitelistedPlayers();
         if (whitelisted.isEmpty()) {
-            sender.sendMessage(i18n("essentials.whitelist.empty"));
+            messages.send(sender, messages.key("essentials.whitelist.empty"));
             return;
         }
 
@@ -129,52 +132,52 @@ public class WhitelistCommand extends BaseEssentialsCommand {
                 .map(OfflinePlayer::getName)
                 .collect(Collectors.joining(", "));
 
-        sender.sendMessage(String.format(i18n("essentials.whitelist.list"), whitelisted.size(), names));
+        messages.send(sender, messages.key("essentials.whitelist.list"), Arg.number("count", whitelisted.size()), Arg.string("players", String.valueOf(names)));
     }
 
     @CmdMapping(format = "on")
     public void enable(@CmdSender CommandSender sender) {
         if (!config.isWhitelistEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         Bukkit.setWhitelist(true);
-        sender.sendMessage(i18n("essentials.whitelist.enabled"));
+        messages.send(sender, messages.key("essentials.whitelist.enabled"));
     }
 
     @CmdMapping(format = "off")
     public void disable(@CmdSender CommandSender sender) {
         if (!config.isWhitelistEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         Bukkit.setWhitelist(false);
-        sender.sendMessage(i18n("essentials.whitelist.disabled"));
+        messages.send(sender, messages.key("essentials.whitelist.disabled"));
     }
 
     @CmdMapping(format = "status")
     public void status(@CmdSender CommandSender sender) {
         if (!config.isWhitelistEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         boolean enabled = Bukkit.hasWhitelist();
         int count = Bukkit.getWhitelistedPlayers().size();
 
-        sender.sendMessage(String.format(i18n("essentials.whitelist.status"),
-                enabled ? i18n("essentials.whitelist.state_on") : i18n("essentials.whitelist.state_off"), count));
+        Text state = Text.of(messages.key(enabled ? "essentials.whitelist.state_on" : "essentials.whitelist.state_off"));
+        messages.send(sender, messages.key("essentials.whitelist.status"), Arg.text("status", state), Arg.number("count", count));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.whitelist.header"));
-        sender.sendMessage(i18n("essentials.help.whitelist.add"));
-        sender.sendMessage(i18n("essentials.help.whitelist.remove"));
-        sender.sendMessage(i18n("essentials.help.whitelist.list"));
-        sender.sendMessage(i18n("essentials.help.whitelist.toggle"));
-        sender.sendMessage(i18n("essentials.help.whitelist.status"));
+        messages.send(sender, messages.key("essentials.help.whitelist.header"));
+        messages.send(sender, messages.key("essentials.help.whitelist.add"));
+        messages.send(sender, messages.key("essentials.help.whitelist.remove"));
+        messages.send(sender, messages.key("essentials.help.whitelist.list"));
+        messages.send(sender, messages.key("essentials.help.whitelist.toggle"));
+        messages.send(sender, messages.key("essentials.help.whitelist.status"));
     }
 }

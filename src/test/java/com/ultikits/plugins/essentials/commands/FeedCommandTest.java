@@ -1,102 +1,70 @@
 package com.ultikits.plugins.essentials.commands;
 
-import com.ultikits.plugins.essentials.config.EssentialsConfig;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
+import com.ultikits.plugins.essentials.UltiEssentials;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.UUID;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
-
-@DisplayName("FeedCommand Tests")
+@UltiToolsTest(UltiEssentials.class)
 class FeedCommandTest {
+    @Autowired
+    private Messages messages;
 
-    private FeedCommand feedCommand;
-    private EssentialsConfig config;
-    private Player player;
-    private Player target;
+    @Test
+    void restoresTheSendersFoodAndSaturation(ServerMock server) {
+        PlayerMock sender = hungryPlayer(server, "FeedSelf");
 
-    @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        config = new EssentialsConfig();
-        feedCommand = new FeedCommand(config);
-        EssentialsTestHelper.setField(feedCommand, "plugin", EssentialsTestHelper.getMockPlugin());
+        assertThat(sender.performCommand("feed")).isTrue();
 
-        player = EssentialsTestHelper.createMockPlayer("Sender", UUID.randomUUID());
-        target = EssentialsTestHelper.createMockPlayer("Target", UUID.randomUUID());
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
-    }
-
-    @Nested
-    @DisplayName("feedSelf")
-    class FeedSelfTests {
-
-        @Test
-        @DisplayName("Should restore food level to 20")
-        void shouldRestoreFoodLevel() {
-            feedCommand.feedSelf(player);
-
-            verify(player).setFoodLevel(20);
-            verify(player).setSaturation(20.0f);
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should send disabled message when feature is off")
-        void shouldSendDisabledMessage() {
-            config.setHealEnabled(false);
-
-            feedCommand.feedSelf(player);
-
-            verify(player, never()).setFoodLevel(anyInt());
-        }
-    }
-
-    @Nested
-    @DisplayName("feedOther")
-    class FeedOtherTests {
-
-        @Test
-        @DisplayName("Should restore food for another player")
-        void shouldRestoreFoodForOther() {
-            feedCommand.feedOther(player, target);
-
-            verify(target).setFoodLevel(20);
-            verify(target).setSaturation(20.0f);
-            verify(player).sendMessage(anyString());
-            verify(target).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should send message when target is null")
-        void shouldSendMessageWhenTargetNull() {
-            feedCommand.feedOther(player, null);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should send disabled message when feature is off")
-        void shouldSendDisabledMessage() {
-            config.setHealEnabled(false);
-
-            feedCommand.feedOther(player, target);
-
-            verify(target, never()).setFoodLevel(anyInt());
-        }
+        assertThat(sender.getFoodLevel()).isEqualTo(20);
+        assertThat(sender.getSaturation()).isEqualTo(20.0F);
+        new MessageAssertions(messages).assertMessage(sender, messages.key("essentials.feed.self"));
     }
 
     @Test
-    @DisplayName("handleHelp should send usage message")
-    void handleHelpShouldSendUsage() {
-        feedCommand.handleHelp(player);
-        verify(player).sendMessage(anyString());
+    void restoresTheTargetsFoodAndSaturationAndNotifiesBothPlayers(ServerMock server) {
+        PlayerMock sender = hungryPlayer(server, "FeedOther");
+        PlayerMock target = hungryPlayer(server, "HungryTarget");
+
+        assertThat(sender.performCommand("feed HungryTarget")).isTrue();
+
+        assertThat(sender.getFoodLevel()).isEqualTo(5);
+        assertThat(target.getFoodLevel()).isEqualTo(20);
+        assertThat(target.getSaturation()).isEqualTo(20.0F);
+        MessageAssertions replies = new MessageAssertions(messages);
+        replies.assertMessage(sender, messages.key("essentials.feed.other"), Arg.string("player", target.getName()));
+        replies.assertMessage(target, messages.key("essentials.feed.target"));
+    }
+
+    @Test
+    void reportsWhenTheNamedPlayerIsOffline(ServerMock server) {
+        PlayerMock sender = hungryPlayer(server, "FeedOffline");
+
+        assertThat(sender.performCommand("feed NobodyOnline")).isTrue();
+
+        new MessageAssertions(messages).assertMessage(sender, messages.key("essentials.error.player_not_found_or_offline"));
+    }
+
+    @Test
+    void helpShowsTheUsage(ServerMock server) {
+        PlayerMock sender = hungryPlayer(server, "FeedHelp");
+
+        assertThat(sender.performCommand("feed help")).isTrue();
+
+        new MessageAssertions(messages).assertMessage(sender, messages.key("essentials.help.feed"));
+    }
+
+    static PlayerMock hungryPlayer(ServerMock server, String name) {
+        PlayerMock player = HealCommandTest.player(server, name);
+        player.setFoodLevel(5);
+        player.setSaturation(1.0F);
+        return player;
     }
 }

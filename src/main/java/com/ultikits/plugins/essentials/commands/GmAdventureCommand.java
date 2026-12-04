@@ -22,15 +22,15 @@ public class GmAdventureCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void adventure(@CmdSender Player player) {
         if (!config.isGamemodeEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
         player.setGameMode(GameMode.ADVENTURE);
-        player.sendMessage(i18n("essentials.gamemode.changed_adventure"));
+        messages.send(player, messages.key("essentials.gamemode.changed_adventure"));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.gma"));
+        messages.send(sender, messages.key("essentials.help.gma"));
     }
 }

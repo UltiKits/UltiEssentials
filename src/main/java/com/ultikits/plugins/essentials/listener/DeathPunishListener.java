@@ -1,12 +1,15 @@
 package com.ultikits.plugins.essentials.listener;
 
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.essentials.config.ConfigTextDefaults;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.EventListener;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.utils.EconomyUtils;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -29,7 +32,7 @@ public class DeathPunishListener implements Listener {
     private EssentialsConfig config;
 
     @Autowired
-    private UltiToolsPlugin plugin;
+    private Messages messages;
     
     private final Random random = new Random();
     
@@ -51,8 +54,8 @@ public class DeathPunishListener implements Listener {
             return;
         }
         
-        StringBuilder message = new StringBuilder();
-        message.append(ChatColor.RED).append(plugin.i18n("essentials.deathpunish.prefix"));
+        var message = Component.text().append(messages.render(messages.key("essentials.deathpunish.prefix"), player)
+                .colorIfAbsent(NamedTextColor.RED));
         // Whether any penalty was applied: the summary is sent only then. (The line used to be sent
         // when the builder grew past 10 characters, which depended on the prefix's length.)
         boolean punished = false;
@@ -70,7 +73,8 @@ public class DeathPunishListener implements Listener {
             
             if (loss > 0) {
                 EconomyUtils.withdraw(player, loss);
-                message.append(' ').append(ChatColor.GOLD).append(String.format(plugin.i18n("essentials.deathpunish.money"), loss));
+                message.append(Component.space()).append(messages.render(messages.key("essentials.deathpunish.money"),
+                        player, Arg.number("amount", loss)).colorIfAbsent(NamedTextColor.GOLD));
                 punished = true;
             }
         }
@@ -79,7 +83,8 @@ public class DeathPunishListener implements Listener {
         if (config.isDeathPunishItemDropEnabled()) {
             int dropCount = processItemDrop(event);
             if (dropCount > 0) {
-                message.append(' ').append(ChatColor.YELLOW).append(String.format(plugin.i18n("essentials.deathpunish.items"), dropCount));
+                message.append(Component.space()).append(messages.render(messages.key("essentials.deathpunish.items"),
+                        player, Arg.number("count", dropCount)).colorIfAbsent(NamedTextColor.YELLOW));
                 punished = true;
             }
         }
@@ -89,7 +94,8 @@ public class DeathPunishListener implements Listener {
             int expLoss = (int) (player.getTotalExperience() * (config.getDeathPunishExpPercent() / 100.0));
             if (expLoss > 0) {
                 event.setDroppedExp(Math.max(0, event.getDroppedExp() - expLoss));
-                message.append(' ').append(ChatColor.GREEN).append(String.format(plugin.i18n("essentials.deathpunish.exp"), expLoss));
+                message.append(Component.space()).append(messages.render(messages.key("essentials.deathpunish.exp"),
+                        player, Arg.number("experience", expLoss)).colorIfAbsent(NamedTextColor.GREEN));
                 punished = true;
             }
         }
@@ -101,7 +107,7 @@ public class DeathPunishListener implements Listener {
         
         // Send message
         if (punished) {
-            player.sendMessage(message.toString());
+            player.sendMessage(message.build());
         }
     }
     
@@ -112,31 +118,27 @@ public class DeathPunishListener implements Listener {
     private int processItemDrop(PlayerDeathEvent event) {
         double dropChance = config.getDeathPunishItemDropChance();
         List<String> whitelist = config.getDeathPunishItemWhitelist();
-        
+        boolean keepOther = config.isDeathPunishKeepOtherItems();
+
         int dropCount = 0;
-        List<ItemStack> drops = event.getDrops();
-        List<ItemStack> toDrop = new ArrayList<>();
-        
-        for (ItemStack item : drops) {
-            if (item == null) continue;
-            
-            // Check whitelist
-            if (whitelist.contains(item.getType().name())) {
+        Iterator<ItemStack> drops = event.getDrops().iterator();
+        while (drops.hasNext()) {
+            ItemStack item = drops.next();
+            if (item == null) {
+                if (keepOther) {
+                    drops.remove();
+                }
                 continue;
             }
-            
-            // Random chance to keep
-            if (random.nextDouble() * 100 < dropChance) {
-                toDrop.add(item);
+
+            if (!whitelist.contains(item.getType().name()) && random.nextDouble() * 100 < dropChance) {
                 dropCount++;
+            } else if (keepOther) {
+                event.getItemsToKeep().add(item);
+                drops.remove();
             }
         }
-        
-        // Keep only dropped items (remove others)
-        if (config.isDeathPunishKeepOtherItems()) {
-            drops.retainAll(toDrop);
-        }
-        
+
         return dropCount;
     }
     
@@ -144,7 +146,8 @@ public class DeathPunishListener implements Listener {
      * Executes punishment commands.
      */
     private void executeCommands(Player player) {
-        List<String> commands = config.getDeathPunishCommands();
+        List<String> commands = ConfigTextDefaults.commands(messages, "essentials.deathpunish.default_commands",
+                config.getDeathPunishCommands());
         
         for (String command : commands) {
             String parsed = command.replace("{PLAYER}", player.getName())

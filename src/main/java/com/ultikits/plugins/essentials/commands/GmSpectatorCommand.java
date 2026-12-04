@@ -22,15 +22,15 @@ public class GmSpectatorCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void spectator(@CmdSender Player player) {
         if (!config.isGamemodeEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
         player.setGameMode(GameMode.SPECTATOR);
-        player.sendMessage(i18n("essentials.gamemode.changed_spectator"));
+        messages.send(player, messages.key("essentials.gamemode.changed_spectator"));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.gmsp"));
+        messages.send(sender, messages.key("essentials.help.gmsp"));
     }
 }

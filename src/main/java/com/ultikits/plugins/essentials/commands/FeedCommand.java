@@ -1,7 +1,9 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.annotations.command.*;
+import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -21,38 +23,44 @@ public class FeedCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void feedSelf(@CmdSender Player player) {
         if (!config.isHealEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         player.setFoodLevel(20);
         player.setSaturation(20.0f);
-        player.sendMessage(i18n("essentials.feed.self"));
+        messages.send(player, messages.key("essentials.feed.self"));
     }
 
     @CmdMapping(format = "<player>", permission = "ultiessentials.heal.other")
-    public void feedOther(
+    public void feedOtherByName(
             @CmdSender Player sender,
-            @CmdParam("player") Player target) {
+            @CmdParam("player") String name) {
+        feedOther(sender, Bukkit.getPlayer(name));
+    }
+
+    public void feedOther(
+            Player sender,
+            Player target) {
 
         if (!config.isHealEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         if (target == null) {
-            sender.sendMessage(i18n("essentials.error.player_not_found_or_offline"));
+            messages.send(sender, messages.key("essentials.error.player_not_found_or_offline"));
             return;
         }
 
         target.setFoodLevel(20);
         target.setSaturation(20.0f);
-        sender.sendMessage(String.format(i18n("essentials.feed.other"), target.getName()));
-        target.sendMessage(i18n("essentials.feed.target"));
+        messages.send(sender, messages.key("essentials.feed.other"), Arg.string("player", target.getName()));
+        messages.send(target, messages.key("essentials.feed.target"));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.feed"));
+        messages.send(sender, messages.key("essentials.help.feed"));
     }
 }

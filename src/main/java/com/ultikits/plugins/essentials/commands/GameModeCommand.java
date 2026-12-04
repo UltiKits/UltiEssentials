@@ -1,7 +1,9 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.annotations.command.*;
+import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -22,45 +24,52 @@ public class GameModeCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "<mode>")
     public void setGameMode(@CmdSender Player player, @CmdParam("mode") String mode) {
         if (!config.isGamemodeEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         GameMode gameMode = parseGameMode(mode);
         if (gameMode == null) {
-            player.sendMessage(i18n("essentials.gamemode.invalid_with_options"));
+            messages.send(player, messages.key("essentials.gamemode.invalid_with_options"));
             return;
         }
 
         player.setGameMode(gameMode);
-        player.sendMessage(String.format(i18n("essentials.gamemode.changed"), gameMode.name()));
+        messages.send(player, messages.key("essentials.gamemode.changed"), Arg.string("mode", gameMode.name()));
     }
 
     @CmdMapping(format = "<mode> <player>", permission = "ultiessentials.gamemode.other")
-    public void setGameModeOther(
+    public void setGameModeOtherByName(
             @CmdSender Player sender,
             @CmdParam("mode") String mode,
-            @CmdParam("player") Player target) {
+            @CmdParam("player") String name) {
+        setGameModeOther(sender, mode, Bukkit.getPlayer(name));
+    }
+
+    public void setGameModeOther(
+            Player sender,
+            String mode,
+            Player target) {
 
         if (!config.isGamemodeEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         if (target == null) {
-            sender.sendMessage(i18n("essentials.error.player_not_found_or_offline"));
+            messages.send(sender, messages.key("essentials.error.player_not_found_or_offline"));
             return;
         }
 
         GameMode gameMode = parseGameMode(mode);
         if (gameMode == null) {
-            sender.sendMessage(i18n("essentials.gamemode.invalid"));
+            messages.send(sender, messages.key("essentials.gamemode.invalid"));
             return;
         }
 
         target.setGameMode(gameMode);
-        sender.sendMessage(String.format(i18n("essentials.gamemode.changed_other"), target.getName(), gameMode.name()));
-        target.sendMessage(String.format(i18n("essentials.gamemode.changed_target"), gameMode.name()));
+        messages.send(sender, messages.key("essentials.gamemode.changed_other"), Arg.string("player", target.getName()), Arg.string("mode", gameMode.name()));
+        messages.send(target, messages.key("essentials.gamemode.changed_target"), Arg.string("mode", gameMode.name()));
     }
 
     /**
@@ -94,6 +103,6 @@ public class GameModeCommand extends BaseEssentialsCommand {
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.gamemode"));
+        messages.send(sender, messages.key("essentials.help.gamemode"));
     }
 }

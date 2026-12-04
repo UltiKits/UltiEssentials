@@ -1,6 +1,8 @@
 package com.ultikits.plugins.essentials.commands;
 
-import com.cryptomorin.xseries.XAttribute;
+import org.bukkit.Bukkit;
+import org.bukkit.attribute.Attribute;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.ultitools.annotations.command.*;
 import org.bukkit.command.CommandSender;
@@ -22,38 +24,44 @@ public class HealCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void healSelf(@CmdSender Player player) {
         if (!config.isHealEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
-        double maxHealth = player.getAttribute(XAttribute.MAX_HEALTH.get()).getValue();
+        double maxHealth = player.getAttribute(Attribute.MAX_HEALTH).getValue();
         player.setHealth(maxHealth);
-        player.sendMessage(i18n("essentials.heal.self"));
+        messages.send(player, messages.key("essentials.heal.self"));
     }
 
     @CmdMapping(format = "<player>", permission = "ultiessentials.heal.other")
-    public void healOther(
+    public void healOtherByName(
             @CmdSender Player sender,
-            @CmdParam("player") Player target) {
+            @CmdParam("player") String name) {
+        healOther(sender, Bukkit.getPlayer(name));
+    }
+
+    public void healOther(
+            Player sender,
+            Player target) {
 
         if (!config.isHealEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         if (target == null) {
-            sender.sendMessage(i18n("essentials.error.player_not_found_or_offline"));
+            messages.send(sender, messages.key("essentials.error.player_not_found_or_offline"));
             return;
         }
 
-        double maxHealth = target.getAttribute(XAttribute.MAX_HEALTH.get()).getValue();
+        double maxHealth = target.getAttribute(Attribute.MAX_HEALTH).getValue();
         target.setHealth(maxHealth);
-        sender.sendMessage(String.format(i18n("essentials.heal.other"), target.getName()));
-        target.sendMessage(i18n("essentials.heal.target"));
+        messages.send(sender, messages.key("essentials.heal.other"), Arg.string("player", target.getName()));
+        messages.send(target, messages.key("essentials.heal.target"));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.heal"));
+        messages.send(sender, messages.key("essentials.help.heal"));
     }
 }

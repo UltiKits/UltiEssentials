@@ -1,361 +1,211 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.Server;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.OfflinePlayerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.*;
+import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 
-@DisplayName("WhitelistCommand Tests")
+@UltiToolsTest(UltiEssentials.class)
 class WhitelistCommandTest {
-
-    private WhitelistCommand command;
-    private EssentialsConfig config;
-    private Player player;
+    @Autowired private EssentialsConfig config;
+    @Autowired private WhitelistCommand command;
+    @Autowired private Messages messages;
+    private ServerMock server;
+    private PlayerMock actor;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        config = new EssentialsConfig();
-        command = new WhitelistCommand(config);
-        EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-        player = EssentialsTestHelper.createMockPlayer("TestPlayer", UUID.randomUUID());
+    void join(ServerMock server) {
+        this.server = server;
+        actor = server.addPlayer();
+        actor.setLocale(Locale.ENGLISH);
+        actor.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials.whitelist.manage", true);
+        while (actor.nextComponentMessage() != null) {
+        }
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void resetWhitelist() {
+        config.setWhitelistEnabled(true);
+        server.setWhitelist(false);
+        server.getWhitelistedPlayers().clear();
+        actor.disconnect();
     }
 
-    @Nested
-    @DisplayName("add subcommand")
-    class AddTests {
-
-        @Test
-        @DisplayName("Should add player to whitelist")
-        void shouldAddPlayer() {
-            OfflinePlayer target = mock(OfflinePlayer.class);
-            when(target.getName()).thenReturn("NewPlayer");
-            Server server = Bukkit.getServer();
-            when(server.getOfflinePlayer("NewPlayer")).thenReturn(target);
-
-            command.add(player, "NewPlayer");
-
-            verify(target).setWhitelisted(true);
-            verify(player).sendMessage(anyString());
+    @ParameterizedTest
+    @ValueSource(strings = {"Guest", "A234567890123456"})
+    void addsAndRemovesAnOfflineNameThroughTheCommandTree(String name) {
+        OfflinePlayer guest = removableEntry(name);
+        try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
+            bukkit.when(() -> Bukkit.getOfflinePlayer(name)).thenReturn(guest);
+            run("add " + name);
         }
-
-        @Test
-        @DisplayName("Should handle unresolved player")
-        void shouldHandleUnresolvedPlayer() {
-            Server server = Bukkit.getServer();
-            when(server.getOfflinePlayer("Unknown")).thenReturn(null);
-
-            command.add(player, "Unknown");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle disabled feature")
-        void shouldHandleDisabled() {
-            config.setWhitelistEnabled(false);
-
-            OfflinePlayer target = mock(OfflinePlayer.class);
-            Server server = Bukkit.getServer();
-            when(server.getOfflinePlayer("SomePlayer")).thenReturn(target);
-
-            command.add(player, "SomePlayer");
-
-            verify(target, never()).setWhitelisted(anyBoolean());
-        }
-
-        @Test
-        @DisplayName("aSixteenCharacterNameIsAccepted: the boundary is the platform's own username limit, measured on the argument string's own length")
-        void aSixteenCharacterNameIsAccepted() {
-            String name = "A234567890123456"; // exactly 16 chars, plain ASCII
-            assertThat(name).hasSize(16);
-            OfflinePlayer target = mock(OfflinePlayer.class);
-            when(target.getName()).thenReturn(name);
-            Server server = Bukkit.getServer();
-            when(server.getOfflinePlayer(name)).thenReturn(target);
-
-            command.add(player, name);
-
-            verify(target).setWhitelisted(true);
-        }
-
-        @Test
-        @DisplayName("aSeventeenCharacterNameIsRefusedWithAMessage: one character over the platform's limit produces a message and no exception, and never reaches offline-player resolution")
-        void aSeventeenCharacterNameIsRefusedWithAMessage() {
-            String name = "A2345678901234567"; // 17 chars, plain ASCII -- length, not encoding
-            assertThat(name).hasSize(17);
-
-            command.add(player, name);
-
-            verify(player).sendMessage(anyString());
-            Server server = Bukkit.getServer();
-            verify(server, never()).getOfflinePlayer(anyString());
-        }
-
-        @Test
-        @DisplayName("anEmptyOrBlankNameIsRefusedTheSameWay: an empty or whitespace-only name takes the same refusal path as an over-long one")
-        void anEmptyOrBlankNameIsRefusedTheSameWay() {
-            command.add(player, "   ");
-
-            verify(player).sendMessage(anyString());
-            Server server = Bukkit.getServer();
-            verify(server, never()).getOfflinePlayer(anyString());
-        }
-
-        @Test
-        @DisplayName("aNameWithIncidentalWhitespaceIsTrimmedBeforeResolution: leading/trailing whitespace is trimmed before both the length check and Bukkit.getOfflinePlayer are applied")
-        void aNameWithIncidentalWhitespaceIsTrimmedBeforeResolution() {
-            String padded = "  ABC  ";
-            OfflinePlayer target = mock(OfflinePlayer.class);
-            when(target.getName()).thenReturn("ABC");
-            Server server = Bukkit.getServer();
-            when(server.getOfflinePlayer("ABC")).thenReturn(target);
-
-            command.add(player, padded);
-
-            verify(server).getOfflinePlayer("ABC");
-            verify(server, never()).getOfflinePlayer(padded);
-            verify(target).setWhitelisted(true);
-        }
-    }
-
-    @Nested
-    @DisplayName("remove subcommand")
-    class RemoveTests {
-
-        @Test
-        @DisplayName("Should remove player from whitelist")
-        void shouldRemovePlayer() {
-            OfflinePlayer target = mock(OfflinePlayer.class);
-            when(target.getName()).thenReturn("OldPlayer");
-            Server server = Bukkit.getServer();
-            when(server.getWhitelistedPlayers()).thenReturn(Collections.singleton(target));
-
-            command.remove(player, "OldPlayer");
-
-            verify(target).setWhitelisted(false);
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle unresolved player")
-        void shouldHandleUnresolvedPlayer() {
-            Server server = Bukkit.getServer();
-            when(server.getWhitelistedPlayers()).thenReturn(Collections.emptySet());
-
-            command.remove(player, "Unknown");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle disabled feature")
-        void shouldHandleDisabled() {
-            config.setWhitelistEnabled(false);
-
-            OfflinePlayer target = mock(OfflinePlayer.class);
-            when(target.getName()).thenReturn("SomePlayer");
-            Server server = Bukkit.getServer();
-            when(server.getWhitelistedPlayers()).thenReturn(Collections.singleton(target));
-
-            command.remove(player, "SomePlayer");
-
-            verify(target, never()).setWhitelisted(anyBoolean());
-        }
-
-        /**
-         * Pins a behaviour found reviewing PR #22: an earlier fix (commit 7698424) removed
-         * remove()'s length/blank guard on the premise that "remove has no resolution step to
-         * protect" -- but the code it left behind still called {@code
-         * Bukkit.getOfflinePlayer(playerName)} unconditionally, the exact platform resolver
-         * UltiEssentials#17 measured crashing for a name over 16 characters on a real Paper server.
-         * A name that is not already on the whitelist must never reach that resolver at all.
-         */
-        @Test
-        @DisplayName("removeNeverAsksThePlatformResolverForANameNotAlreadyWhitelisted: an over-length name that is not already on the whitelist is reported as not found without ever calling Bukkit.getOfflinePlayer, the resolver #17 measured crashing on for names like this")
-        void removeNeverAsksThePlatformResolverForANameNotAlreadyWhitelisted() {
-            String tooLong = "A2345678901234567"; // 17 chars -- the exact shape #17 measured crashing
-            Server server = Bukkit.getServer();
-            when(server.getWhitelistedPlayers()).thenReturn(Collections.emptySet());
-
-            command.remove(player, tooLong);
-
-            verify(server, never()).getOfflinePlayer(anyString());
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("removeStillRemovesAMalformedLegacyEntryAlreadyOnTheWhitelist: an over-length name that IS already on the whitelist (a manual whitelist.json edit, a historical offline-mode account, file corruption) is still removable, matched against the whitelist's own existing entries rather than resolved fresh")
-        void removeStillRemovesAMalformedLegacyEntryAlreadyOnTheWhitelist() {
-            String tooLong = "A2345678901234567"; // 17 chars, already present as a legacy entry
-            OfflinePlayer legacyEntry = mock(OfflinePlayer.class);
-            when(legacyEntry.getName()).thenReturn(tooLong);
-            Server server = Bukkit.getServer();
-            when(server.getWhitelistedPlayers()).thenReturn(Collections.singleton(legacyEntry));
-
-            command.remove(player, tooLong);
-
-            verify(server, never()).getOfflinePlayer(anyString());
-            verify(legacyEntry).setWhitelisted(false);
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("removeStillRemovesABlankLegacyEntryAlreadyOnTheWhitelist: a blank name that IS already on the whitelist is still removable the same way")
-        void removeStillRemovesABlankLegacyEntryAlreadyOnTheWhitelist() {
-            String blank = "   ";
-            OfflinePlayer legacyEntry = mock(OfflinePlayer.class);
-            when(legacyEntry.getName()).thenReturn(blank);
-            Server server = Bukkit.getServer();
-            when(server.getWhitelistedPlayers()).thenReturn(Collections.singleton(legacyEntry));
-
-            command.remove(player, blank);
-
-            verify(server, never()).getOfflinePlayer(anyString());
-            verify(legacyEntry).setWhitelisted(false);
-            verify(player).sendMessage(anyString());
-        }
-    }
-
-    @Nested
-    @DisplayName("list subcommand")
-    class ListTests {
-
-        @Test
-        @DisplayName("Should list whitelisted players")
-        @SuppressWarnings("unchecked")
-        void shouldListWhitelistedPlayers() {
-            OfflinePlayer p1 = mock(OfflinePlayer.class);
-            when(p1.getName()).thenReturn("Player1");
-            OfflinePlayer p2 = mock(OfflinePlayer.class);
-            when(p2.getName()).thenReturn("Player2");
-
-            Set<OfflinePlayer> whitelisted = new HashSet<>(Arrays.asList(p1, p2));
-
-            Server server = Bukkit.getServer();
-            when(server.getWhitelistedPlayers()).thenReturn(whitelisted);
-
-            command.list(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should show empty whitelist")
-        void shouldShowEmptyWhitelist() {
-            Server server = Bukkit.getServer();
-            when(server.getWhitelistedPlayers()).thenReturn(Collections.emptySet());
-
-            command.list(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle disabled feature")
-        void shouldHandleDisabled() {
-            config.setWhitelistEnabled(false);
-
-            command.list(player);
-
-            verify(player).sendMessage(anyString());
-        }
-    }
-
-    @Nested
-    @DisplayName("on/off subcommands")
-    class EnableDisableTests {
-
-        @Test
-        @DisplayName("Should enable whitelist")
-        void shouldEnableWhitelist() {
-            Server server = Bukkit.getServer();
-
-            command.enable(player);
-
-            verify(server).setWhitelist(true);
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should disable whitelist")
-        void shouldDisableWhitelist() {
-            Server server = Bukkit.getServer();
-
-            command.disable(player);
-
-            verify(server).setWhitelist(false);
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle disabled feature for enable")
-        void shouldHandleDisabledForEnable() {
-            config.setWhitelistEnabled(false);
-            Server server = Bukkit.getServer();
-
-            command.enable(player);
-
-            verify(server, never()).setWhitelist(anyBoolean());
-        }
-
-        @Test
-        @DisplayName("Should handle disabled feature for disable")
-        void shouldHandleDisabledForDisable() {
-            config.setWhitelistEnabled(false);
-            Server server = Bukkit.getServer();
-
-            command.disable(player);
-
-            verify(server, never()).setWhitelist(anyBoolean());
-        }
-    }
-
-    @Nested
-    @DisplayName("status subcommand")
-    class StatusTests {
-
-        @Test
-        @DisplayName("Should show whitelist status")
-        void shouldShowStatus() {
-            Server server = Bukkit.getServer();
-            when(server.hasWhitelist()).thenReturn(true);
-            when(server.getWhitelistedPlayers()).thenReturn(Collections.emptySet());
-
-            command.status(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle disabled feature")
-        void shouldHandleDisabled() {
-            config.setWhitelistEnabled(false);
-
-            command.status(player);
-
-            verify(player).sendMessage(anyString());
-        }
+        expect("essentials.whitelist.added", Arg.string("player", name));
+        assertThat(names()).containsExactly(name);
+
+        run("remove " + name.toLowerCase(Locale.ROOT));
+        expect("essentials.whitelist.removed", Arg.string("player", name));
+        assertThat(names()).isEmpty();
     }
 
     @Test
-    @DisplayName("handleHelp should send usage messages")
-    void handleHelpShouldSendUsage() {
-        command.handleHelp(player);
-        verify(player, atLeast(4)).sendMessage(anyString());
+    void rejectsTheSeventeenthCharacterWithoutAskingPaperToResolveTheName() {
+        String name = "A2345678901234567";
+        try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
+            run("add " + name);
+            bukkit.verify(() -> Bukkit.getOfflinePlayer(anyString()), never());
+        }
+        expect("essentials.whitelist.name_too_long");
+        assertThat(names()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void rejectsAnEmptyNameBeforeOfflineResolution(String name) {
+        try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
+            command.add(actor, name);
+            bukkit.verify(() -> Bukkit.getOfflinePlayer(anyString()), never());
+        }
+        expect("essentials.whitelist.name_empty");
+        assertThat(names()).isEmpty();
+    }
+
+    @Test
+    void incidentalWhitespaceIsTrimmedBeforeOfflineResolution() {
+        command.add(actor, "    A234567890123456    ");
+
+        expect("essentials.whitelist.added", Arg.string("player", "A234567890123456"));
+        assertThat(names()).containsExactly("A234567890123456");
+    }
+
+    @Test
+    void aMissingPlatformLookupDoesNotAddAPlayer() {
+        try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
+            bukkit.when(() -> Bukkit.getOfflinePlayer("Unresolved")).thenReturn(null);
+            run("add Unresolved");
+        }
+        expect("essentials.whitelist.player_not_found");
+        assertThat(names()).isEmpty();
+    }
+
+    @Test
+    void removingAnUnknownNameDoesNotTriggerOfflineResolution() {
+        try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
+            run("remove A2345678901234567");
+            bukkit.verify(() -> Bukkit.getOfflinePlayer(anyString()), never());
+        }
+        expect("essentials.whitelist.player_not_found");
+        assertThat(names()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"A2345678901234567", ""})
+    void removalStillSupportsExistingMalformedEntries(String malformed) {
+        OfflinePlayer entry = removableEntry(malformed);
+        entry.setWhitelisted(true);
+        assertThat(names()).containsExactly(malformed);
+
+        command.remove(actor, malformed);
+
+        expect("essentials.whitelist.removed", Arg.string("player", malformed));
+        assertThat(names()).isEmpty();
+    }
+
+    @Test
+    void listAndStatusReadTheRealWhitelistAndEnabledState() {
+        run("list");
+        expect("essentials.whitelist.empty");
+        new OfflinePlayerMock("Guest").setWhitelisted(true);
+        run("list");
+        expect("essentials.whitelist.list", Arg.number("count", 1), Arg.string("players", "Guest"));
+
+        run("on");
+        expect("essentials.whitelist.enabled");
+        assertThat(server.hasWhitelist()).isTrue();
+        run("status");
+        expectStatus("on");
+        run("off");
+        expect("essentials.whitelist.disabled");
+        assertThat(server.hasWhitelist()).isFalse();
+        run("status");
+        expectStatus("off");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"add Another", "remove Guest", "list", "on", "off", "status"})
+    void theFeatureSwitchBlocksEveryOperation(String input) {
+        server.setWhitelist(input.equals("off"));
+        new OfflinePlayerMock("Guest").setWhitelisted(true);
+        config.setWhitelistEnabled(false);
+
+        run(input);
+
+        expect("essentials.error.feature_disabled");
+        assertThat(names()).containsExactly("Guest");
+        assertThat(server.hasWhitelist()).isEqualTo(input.equals("off"));
+    }
+
+    @Test
+    void helpDocumentsEveryOperation() {
+        command.handleHelp(actor);
+
+        for (String suffix : List.of("header", "add", "remove", "list", "toggle", "status")) {
+            expect("essentials.help.whitelist." + suffix);
+        }
+        assertThat(actor.nextComponentMessage()).isNull();
+    }
+
+    private void run(String input) {
+        assertThat(actor.performCommand("wl " + input)).isTrue();
+    }
+
+    private OfflinePlayer removableEntry(String name) {
+        return new OfflinePlayerMock(name) {
+            @Override
+            public void setWhitelisted(boolean whitelisted) {
+                if (whitelisted) {
+                    super.setWhitelisted(true);
+                } else {
+                    server.getWhitelistedPlayers().remove(this);
+                }
+            }
+        };
+    }
+
+    private List<String> names() {
+        return server.getWhitelistedPlayers().stream().map(OfflinePlayer::getName).toList();
+    }
+
+    private void expectStatus(String state) {
+        expect("essentials.whitelist.status", Arg.text("status", Text.of(messages.key("essentials.whitelist.state_" + state))),
+                Arg.number("count", 1));
+    }
+
+    private void expect(String key, Arg... args) {
+        new MessageAssertions(messages).assertMessage(actor, messages.key(key), args);
     }
 }

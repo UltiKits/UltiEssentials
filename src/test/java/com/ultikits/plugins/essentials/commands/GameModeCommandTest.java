@@ -1,179 +1,141 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import org.bukkit.GameMode;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.UUID;
+import java.util.Map;
 
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("GameModeCommand Tests")
+@UltiToolsTest(UltiEssentials.class)
 class GameModeCommandTest {
-
-    private GameModeCommand gmCommand;
+    @Autowired
     private EssentialsConfig config;
-    private Player player;
-    private Player target;
+    @Autowired
+    private Messages messages;
+    private PlayerMock sender;
+    private PlayerMock target;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        config = new EssentialsConfig();
-        gmCommand = new GameModeCommand(config);
-        EssentialsTestHelper.setField(gmCommand, "plugin", EssentialsTestHelper.getMockPlugin());
-
-        player = EssentialsTestHelper.createMockPlayer("Sender", UUID.randomUUID());
-        target = EssentialsTestHelper.createMockPlayer("Target", UUID.randomUUID());
+    void join(ServerMock server) {
+        config.setGamemodeEnabled(true);
+        sender = HealCommandTest.player(server, "GameModeSender");
+        target = HealCommandTest.player(server, "GameModeTarget");
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void quit() {
+        sender.disconnect();
+        target.disconnect();
+        config.setGamemodeEnabled(true);
     }
 
-    @Nested
-    @DisplayName("setGameMode - self")
-    class SetGameModeTests {
+    @ParameterizedTest
+    @CsvSource({"0, SURVIVAL", "s, SURVIVAL", "survival, SURVIVAL", "1, CREATIVE", "c, CREATIVE",
+            "creative, CREATIVE", "2, ADVENTURE", "a, ADVENTURE", "adventure, ADVENTURE",
+            "3, SPECTATOR", "sp, SPECTATOR", "spectator, SPECTATOR"})
+    void acceptsNumbersShortNamesAndFullNames(String argument, GameMode mode) {
+        sender.setGameMode(mode == GameMode.SURVIVAL ? GameMode.CREATIVE : GameMode.SURVIVAL);
 
-        @Test
-        @DisplayName("Should set survival mode with '0'")
-        void shouldSetSurvivalWithZero() {
-            gmCommand.setGameMode(player, "0");
-            verify(player).setGameMode(GameMode.SURVIVAL);
-        }
+        run("gm " + argument, "essentials.gamemode.changed", Arg.string("mode", mode.name()));
 
-        @Test
-        @DisplayName("Should set survival mode with 's'")
-        void shouldSetSurvivalWithS() {
-            gmCommand.setGameMode(player, "s");
-            verify(player).setGameMode(GameMode.SURVIVAL);
-        }
-
-        @Test
-        @DisplayName("Should set survival mode with 'survival'")
-        void shouldSetSurvivalWithFullName() {
-            gmCommand.setGameMode(player, "survival");
-            verify(player).setGameMode(GameMode.SURVIVAL);
-        }
-
-        @Test
-        @DisplayName("Should set creative mode with '1'")
-        void shouldSetCreativeWithOne() {
-            gmCommand.setGameMode(player, "1");
-            verify(player).setGameMode(GameMode.CREATIVE);
-        }
-
-        @Test
-        @DisplayName("Should set creative mode with 'c'")
-        void shouldSetCreativeWithC() {
-            gmCommand.setGameMode(player, "c");
-            verify(player).setGameMode(GameMode.CREATIVE);
-        }
-
-        @Test
-        @DisplayName("Should set creative mode with 'creative'")
-        void shouldSetCreativeWithFullName() {
-            gmCommand.setGameMode(player, "creative");
-            verify(player).setGameMode(GameMode.CREATIVE);
-        }
-
-        @Test
-        @DisplayName("Should set adventure mode with '2'")
-        void shouldSetAdventureWithTwo() {
-            gmCommand.setGameMode(player, "2");
-            verify(player).setGameMode(GameMode.ADVENTURE);
-        }
-
-        @Test
-        @DisplayName("Should set adventure mode with 'a'")
-        void shouldSetAdventureWithA() {
-            gmCommand.setGameMode(player, "a");
-            verify(player).setGameMode(GameMode.ADVENTURE);
-        }
-
-        @Test
-        @DisplayName("Should set spectator mode with '3'")
-        void shouldSetSpectatorWithThree() {
-            gmCommand.setGameMode(player, "3");
-            verify(player).setGameMode(GameMode.SPECTATOR);
-        }
-
-        @Test
-        @DisplayName("Should set spectator mode with 'sp'")
-        void shouldSetSpectatorWithSp() {
-            gmCommand.setGameMode(player, "sp");
-            verify(player).setGameMode(GameMode.SPECTATOR);
-        }
-
-        @Test
-        @DisplayName("Should set spectator mode with 'spectator'")
-        void shouldSetSpectatorWithFullName() {
-            gmCommand.setGameMode(player, "spectator");
-            verify(player).setGameMode(GameMode.SPECTATOR);
-        }
-
-        @Test
-        @DisplayName("Should reject invalid game mode")
-        void shouldRejectInvalidMode() {
-            gmCommand.setGameMode(player, "invalid");
-            verify(player, never()).setGameMode(any(GameMode.class));
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should send disabled message when feature is off")
-        void shouldSendDisabledMessage() {
-            config.setGamemodeEnabled(false);
-            gmCommand.setGameMode(player, "0");
-            verify(player, never()).setGameMode(any(GameMode.class));
-        }
-    }
-
-    @Nested
-    @DisplayName("setGameModeOther")
-    class SetGameModeOtherTests {
-
-        @Test
-        @DisplayName("Should set game mode for another player")
-        void shouldSetGameModeForOther() {
-            gmCommand.setGameModeOther(player, "creative", target);
-
-            verify(target).setGameMode(GameMode.CREATIVE);
-            verify(player).sendMessage(anyString());
-            verify(target).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should send message when target is null")
-        void shouldSendMessageWhenTargetNull() {
-            gmCommand.setGameModeOther(player, "creative", null);
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should reject invalid game mode for other")
-        void shouldRejectInvalidModeForOther() {
-            gmCommand.setGameModeOther(player, "invalid", target);
-            verify(target, never()).setGameMode(any(GameMode.class));
-        }
-
-        @Test
-        @DisplayName("Should send disabled message when feature is off")
-        void shouldSendDisabledMessage() {
-            config.setGamemodeEnabled(false);
-            gmCommand.setGameModeOther(player, "creative", target);
-            verify(target, never()).setGameMode(any(GameMode.class));
-        }
+        assertThat(sender.getGameMode()).isEqualTo(mode);
     }
 
     @Test
-    @DisplayName("handleHelp should send usage message")
-    void handleHelpShouldSendUsage() {
-        gmCommand.handleHelp(player);
-        verify(player).sendMessage(anyString());
+    void onlyChangesTheTargetAndRepliesToBothPlayers() {
+        sender.setGameMode(GameMode.ADVENTURE);
+        target.setGameMode(GameMode.SURVIVAL);
+        var mode = Arg.string("mode", "CREATIVE");
+
+        run("gm c " + target.getName(), "essentials.gamemode.changed_other", Arg.string("player", target.getName()), mode);
+
+        assertThat(sender.getGameMode()).isEqualTo(GameMode.ADVENTURE);
+        assertThat(target.getGameMode()).isEqualTo(GameMode.CREATIVE);
+        assertMessage(target, "essentials.gamemode.changed_target", mode);
+    }
+
+    @Test
+    void rejectsAMissingTargetWithoutChangingTheSender() {
+        sender.setGameMode(GameMode.SURVIVAL);
+
+        run("gm c NoSuchPlayer", "essentials.error.player_not_found_or_offline");
+
+        assertThat(sender.getGameMode()).isEqualTo(GameMode.SURVIVAL);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsAnInvalidModeWithoutChangingEitherPlayer(boolean targetOther) {
+        sender.setGameMode(GameMode.SURVIVAL);
+        target.setGameMode(GameMode.ADVENTURE);
+
+        run("gm invalid" + (targetOther ? " " + target.getName() : ""),
+                targetOther ? "essentials.gamemode.invalid" : "essentials.gamemode.invalid_with_options");
+
+        assertThat(sender.getGameMode()).isEqualTo(GameMode.SURVIVAL);
+        assertThat(target.getGameMode()).isEqualTo(GameMode.ADVENTURE);
+        assertThat(target.nextComponentMessage()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"gms, SURVIVAL", "gmc, CREATIVE", "gma, ADVENTURE", "gmsp, SPECTATOR"})
+    void runsTheModuleShortcutRatherThanAVanillaAlias(String label, GameMode mode) {
+        sender.setGameMode(mode == GameMode.SURVIVAL ? GameMode.CREATIVE : GameMode.SURVIVAL);
+
+        run(label, "essentials.gamemode.changed_" + mode.name().toLowerCase(java.util.Locale.ROOT));
+
+        assertThat(sender.getGameMode()).isEqualTo(mode);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"gm c", "gm c GameModeTarget", "gms", "gmc", "gma", "gmsp"})
+    void disablingGameModeBlocksAllMappings(String command) {
+        config.setGamemodeEnabled(false);
+        sender.setGameMode(GameMode.ADVENTURE);
+        target.setGameMode(GameMode.SURVIVAL);
+
+        run(command, "essentials.error.feature_disabled");
+
+        assertThat(sender.getGameMode()).isEqualTo(GameMode.ADVENTURE);
+        assertThat(target.getGameMode()).isEqualTo(GameMode.SURVIVAL);
+        assertThat(target.nextComponentMessage()).isNull();
+    }
+
+    @Test
+    void eachCommandDescribesItsOwnUsage() throws Exception {
+        Map<String, BaseEssentialsCommand> commands = Map.of("gamemode", new GameModeCommand(config),
+                "gms", new GmSurvivalCommand(config), "gmc", new GmCreativeCommand(config),
+                "gma", new GmAdventureCommand(config), "gmsp", new GmSpectatorCommand(config));
+        for (var entry : commands.entrySet()) {
+            EssentialsTestHelper.setField(entry.getValue(), "messages", messages);
+            entry.getValue().handleHelp(sender);
+            assertMessage(sender, "essentials.help." + entry.getKey());
+        }
+    }
+
+    private void run(String command, String key, Arg... args) {
+        assertThat(sender.performCommand(command)).isTrue();
+        assertMessage(sender, key, args);
+    }
+
+    private void assertMessage(PlayerMock recipient, String key, Arg... args) {
+        new MessageAssertions(messages).assertMessage(recipient, messages.key(key), args);
+        assertThat(recipient.nextComponentMessage()).isNull();
     }
 }

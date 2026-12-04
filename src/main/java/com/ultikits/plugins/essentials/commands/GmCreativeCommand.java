@@ -22,15 +22,15 @@ public class GmCreativeCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void creative(@CmdSender Player player) {
         if (!config.isGamemodeEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
         player.setGameMode(GameMode.CREATIVE);
-        player.sendMessage(i18n("essentials.gamemode.changed_creative"));
+        messages.send(player, messages.key("essentials.gamemode.changed_creative"));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.gmc"));
+        messages.send(sender, messages.key("essentials.help.gmc"));
     }
 }

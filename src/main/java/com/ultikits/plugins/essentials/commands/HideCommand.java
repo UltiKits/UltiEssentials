@@ -49,7 +49,7 @@ public class HideCommand extends BaseEssentialsCommand {
         // features.hide.enabled refuses only a new vanish: a player already vanished can always
         // become visible again (UltiKits/UltiEssentials#56).
         if (!HIDDEN_PLAYERS.contains(player.getUniqueId()) && !config.isHideEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
@@ -59,7 +59,7 @@ public class HideCommand extends BaseEssentialsCommand {
             for (Player online : Bukkit.getOnlinePlayers()) {
                 online.showPlayer(getBukkitPlugin(), player);
             }
-            player.sendMessage(i18n("essentials.hide.disabled"));
+            messages.send(player, messages.key("essentials.hide.disabled"));
         } else {
             // Enable vanish
             HIDDEN_PLAYERS.add(player.getUniqueId());
@@ -68,7 +68,7 @@ public class HideCommand extends BaseEssentialsCommand {
                     online.hidePlayer(getBukkitPlugin(), player);
                 }
             }
-            player.sendMessage(i18n("essentials.hide.enabled"));
+            messages.send(player, messages.key("essentials.hide.enabled"));
         }
     }
 
@@ -169,6 +169,6 @@ public class HideCommand extends BaseEssentialsCommand {
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.hide"));
+        messages.send(sender, messages.key("essentials.help.hide"));
     }
 }

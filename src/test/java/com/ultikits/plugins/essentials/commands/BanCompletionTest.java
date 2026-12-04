@@ -1,145 +1,206 @@
 package com.ultikits.plugins.essentials.commands;
 
-import com.ultikits.plugins.essentials.entity.BanData;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.Suggestion;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.service.BanService;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.command.Command;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.plugin.lifecycle.event.registrar.ReloadableRegistrarEvent;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.RemoteConsoleCommandSender;
-import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.command.CommandSourceStackMock;
+import org.mockbukkit.mockbukkit.command.brigadier.PaperCommandsMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import org.mockbukkit.mockbukkit.plugin.lifecycle.event.LifecycleEventRunnerMock;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Set;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+@UltiToolsTest(UltiEssentials.class)
 class BanCompletionTest {
-    private BanService banService;
-    private Command bukkitCommand;
-    private Player viewer;
-    private Player visible;
-    private Player hidden;
+    @Autowired
+    private BanService bans;
+
+    private CommandDispatcher<CommandSourceStack> dispatcher;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        hiddenPlayers().clear();
-        banService = mock(BanService.class);
-        bukkitCommand = mock(Command.class);
-        viewer = EssentialsTestHelper.createMockPlayer("Moderator", UUID.randomUUID());
-        visible = EssentialsTestHelper.createMockPlayer("Alice", UUID.randomUUID());
-        hidden = EssentialsTestHelper.createMockPlayer("AlexHidden", UUID.randomUUID());
-        hiddenPlayers().add(hidden.getUniqueId());
-        doReturn(Arrays.asList(visible, hidden)).when(EssentialsTestHelper.getMockServer()).getOnlinePlayers();
-        when(banService.getActiveBans()).thenReturn(Arrays.asList(
-                BanData.builder().playerName("AlexBanned").build(),
-                BanData.builder().playerName("AlexBanned").build(),
-                BanData.builder().playerName("BobBanned").build()));
+    void setUp(ServerMock server) {
+        if (server.getWorlds().isEmpty()) {
+            server.addSimpleWorld("completion");
+        }
+        bans.getActiveBans().forEach(ban -> bans.unbanPlayerByName(ban.getPlayerName()));
+        var registrar = new PaperCommandsMock();
+        registrar.newDispatcher();
+        LifecycleEventRunnerMock.INSTANCE.callReloadableRegistrarEvent(LifecycleEvents.COMMANDS,
+                registrar, Plugin.class, ReloadableRegistrarEvent.Cause.RELOAD);
+        dispatcher = registrar.getDispatcherInternal();
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        hiddenPlayers().clear();
-        EssentialsTestHelper.tearDown();
-    }
-
-    @SuppressWarnings("unchecked")
-    private Set<UUID> hiddenPlayers() throws Exception {
-        return (Set<UUID>) EssentialsTestHelper.getStaticField(HideCommand.class, "HIDDEN_PLAYERS");
-    }
-
-    private BaseEssentialsCommand executor(String name) throws Exception {
-        BaseEssentialsCommand executor;
-        switch (name) {
-            case "ban": executor = new BanCommand(); break;
-            case "tempban": executor = new TempBanCommand(); break;
-            default: executor = new UnbanCommand(); break;
-        }
-        EssentialsTestHelper.setField(executor, "plugin", EssentialsTestHelper.getMockPlugin());
-        EssentialsTestHelper.setField(executor, "banService", banService);
-        return executor;
-    }
-
-    private String permission(String name) {
-        return "tempban".equals(name) ? "ultiessentials.ban.temp" : "ultiessentials." + name;
+    void disconnectPlayers(ServerMock server) {
+        List.copyOf(server.getOnlinePlayers()).stream().map(PlayerMock.class::cast).forEach(PlayerMock::disconnect);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"ban", "tempban"})
-    void consoleAndRconExplicitlyCompleteOnlineNames(String name) throws Exception {
-        BaseEssentialsCommand executor = executor(name);
-        for (CommandSender sender : Arrays.asList(mock(ConsoleCommandSender.class),
-                mock(RemoteConsoleCommandSender.class))) {
-            when(sender.hasPermission(permission(name))).thenReturn(true);
-            assertThat(executor.onTabComplete(sender, bukkitCommand, name, new String[]{"aL"}))
-                    .containsExactlyInAnyOrder("Alice", "AlexHidden");
-        }
-    }
-
-    @Test
-    void consoleAndRconCompleteActiveBanNamesNotOnlineNames() throws Exception {
-        BaseEssentialsCommand executor = executor("unban");
-        for (CommandSender sender : Arrays.asList(mock(ConsoleCommandSender.class),
-                mock(RemoteConsoleCommandSender.class))) {
-            when(sender.hasPermission("ultiessentials.unban")).thenReturn(true);
-            assertThat(executor.onTabComplete(sender, bukkitCommand, "unban", new String[]{"aL"}))
-                    .containsExactly("AlexBanned");
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void consoleAndPlayerCompleteDurationPresetsWithPrefixFiltering(boolean playerSender) throws Exception {
-        BaseEssentialsCommand executor = executor("tempban");
-        CommandSender sender = playerSender ? viewer : mock(ConsoleCommandSender.class);
-        when(sender.hasPermission("ultiessentials.ban.temp")).thenReturn(true);
-        assertThat(executor.onTabComplete(sender, bukkitCommand, "tempban", new String[]{"Alice", "1"}))
-                .containsExactlyInAnyOrder("1h", "12h", "1d", "1w");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"ban", "tempban"})
-    void playerCompletionPreservesVanishVisibility(String name) throws Exception {
-        BaseEssentialsCommand executor = executor(name);
-        when(viewer.hasPermission(permission(name))).thenReturn(true);
-        assertThat(executor.onTabComplete(viewer, bukkitCommand, name, new String[]{"aL"}))
-                .containsExactly("Alice");
-        when(viewer.hasPermission("ultiessentials.hide.see")).thenReturn(true);
-        assertThat(executor.onTabComplete(viewer, bukkitCommand, name, new String[]{"aL"}))
+    void consoleAndRconExplicitlyCompleteOnlineNames(String name, ServerMock server) throws CommandSyntaxException {
+        onlinePlayers(server);
+        assertThat(complete(server.getConsoleSender(), name + " aL", server))
+                .containsExactlyInAnyOrder("Alice", "AlexHidden");
+        assertThat(complete(rcon(permission(name)), name + " aL", server))
                 .containsExactlyInAnyOrder("Alice", "AlexHidden");
     }
 
     @Test
-    void playerUnbanCompletionUsesDeduplicatedActiveBanNames() throws Exception {
-        when(viewer.hasPermission("ultiessentials.unban")).thenReturn(true);
-        assertThat(executor("unban").onTabComplete(viewer, bukkitCommand, "unban", new String[]{"aL"}))
-                .containsExactly("AlexBanned");
+    void consoleAndRconCompleteActiveBanNamesNotOnlineNames(ServerMock server) {
+        server.addPlayer("Alice");
+        ban("AlexBanned");
+        ban("BobBanned");
+        assertThat(bans.banPlayer(UUID.randomUUID(), "AlexExpired", "test", null, "Console", -2, null))
+                .isEqualTo(BanService.BanResult.SUCCESS);
+        assertThat(complete(server.getConsoleSender(), "unban aL", server)).containsExactly("AlexBanned");
+        assertThat(complete(rcon("ultiessentials.unban"), "unban aL", server)).containsExactly("AlexBanned");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void consoleAndPlayerCompleteDurationPresetsWithPrefixFiltering(boolean playerSender, ServerMock server) {
+        server.addPlayer("Alice");
+        CommandSender sender = playerSender ? moderator(server, "ultiessentials.ban.temp") : server.getConsoleSender();
+        assertThat(complete(sender, "tempban Alice ", server))
+                .containsExactlyInAnyOrder("1h", "6h", "12h", "1d", "3d", "7d", "30d", "1w");
+        assertThat(complete(sender, "tempban Alice 1", server)).containsExactlyInAnyOrder("1h", "12h", "1d", "1w");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ban", "tempban"})
+    void playerCompletionPreservesVanishVisibility(String name, ServerMock server) throws CommandSyntaxException {
+        PlayerMock viewer = moderator(server, permission(name));
+        onlinePlayers(server);
+        assertThat(complete(viewer, name + " aL", server)).containsExactly("Alice");
+        viewer.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials.hide.see", true);
+        assertThat(complete(viewer, name + " aL", server)).containsExactlyInAnyOrder("Alice", "AlexHidden");
+    }
+
+    @Test
+    void vanishedPlayerCanCompleteTheirOwnNameWithoutVisibilityPermission(ServerMock server)
+            throws CommandSyntaxException {
+        PlayerMock hidden = onlinePlayers(server);
+        hidden.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials.hide.see", false);
+        assertThat(hidden.hasPermission("ultiessentials.hide.see")).isFalse();
+        assertThat(complete(hidden, "ban aL", server)).containsExactlyInAnyOrder("Alice", "AlexHidden");
+    }
+
+    @Test
+    void playerNamesAreSuggestedOnlyInThePlayerArgument(ServerMock server) {
+        PlayerMock viewer = moderator(server, "ultiessentials.ban");
+        server.addPlayer("Alice");
+        assertThat(complete(viewer, "ban", server)).doesNotContain("Alice");
+        assertThat(complete(viewer, "ban ", server)).contains("Alice");
+        assertThat(complete(viewer, "ban Alice ", server)).isEmpty();
+    }
+
+    @Test
+    void playerUnbanCompletionUsesDeduplicatedActiveBanNames(ServerMock server) {
+        PlayerMock viewer = moderator(server, "ultiessentials.unban");
+        ban("AlexBanned");
+        ban("AlexBanned");
+        ban("BobBanned");
+        assertThat(bans.getActiveBans()).filteredOn(ban -> ban.getPlayerName().equals("AlexBanned")).hasSize(2);
+        assertThat(complete(viewer, "unban aL", server)).containsExactly("AlexBanned");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"ban", "tempban", "unban"})
-    void unauthorizedPlayerGetsNoCandidatesOrDenialMessages(String name) throws Exception {
-        assertThat(executor(name).onTabComplete(viewer, bukkitCommand, name, new String[]{""})).isEmpty();
-        verify(viewer, never()).sendMessage(anyString());
-        verifyNoInteractions(banService);
+    void unauthorizedPlayerGetsNoCandidatesOrDenialMessages(String name, ServerMock server) {
+        server.addPlayer("Alice");
+        ban("AlexBanned");
+        PlayerMock viewer = moderator(server);
+        while (viewer.nextComponentMessage() != null) {
+        }
+        assertThat(complete(viewer, name + " aL", server)).isEmpty();
+        assertThat(viewer.nextComponentMessage()).isNull();
+
+        viewer.addAttachment(server.getPluginManager().getPlugin("UltiTools"), permission(name), true);
+        assertThat(complete(viewer, name + " aL", server))
+                .containsExactly(name.equals("unban") ? "AlexBanned" : "Alice");
     }
 
     @Test
-    void consoleUnbanWithNoActiveBansRetainsFrameworkFallbackContract() throws Exception {
-        CommandSender console = mock(ConsoleCommandSender.class);
-        when(console.hasPermission("ultiessentials.unban")).thenReturn(true);
-        when(banService.getActiveBans()).thenReturn(Collections.emptyList());
-        assertThat(executor("unban").onTabComplete(console, bukkitCommand, "unban", new String[]{""})).isNull();
-        verify(banService).getActiveBans();
+    void unbanWithNoMatchingActiveBansDoesNotFallBackToOnlineNames(ServerMock server) {
+        server.addPlayer("Alice");
+        List<CommandSender> senders = List.of(server.getConsoleSender(), rcon("ultiessentials.unban"),
+                moderator(server, "ultiessentials.unban"));
+        assertThat(bans.getActiveBans()).isEmpty();
+        assertThat(complete(server.getConsoleSender(), "ban aL", server)).contains("Alice");
+        for (CommandSender sender : senders) {
+            assertThat(complete(sender, "unban aL", server)).isEmpty();
+        }
+
+        ban("BobBanned");
+        for (CommandSender sender : senders) {
+            assertThat(complete(sender, "unban aL", server)).isEmpty();
+            assertThat(complete(sender, "unban bO", server)).containsExactly("BobBanned");
+        }
+    }
+
+    private List<String> complete(CommandSender sender, String commandLine, ServerMock server) {
+        assertThat(dispatcher.getRoot().getChild(commandLine.split(" ", 2)[0])).isNotNull();
+        return dispatcher.getCompletionSuggestions(dispatcher.parse(commandLine, source(sender, server))).join()
+                .getList().stream().map(Suggestion::getText).toList();
+    }
+
+    private CommandSourceStack source(CommandSender sender, ServerMock server) {
+        Location location = server.getWorlds().getFirst().getSpawnLocation();
+        return new CommandSourceStackMock(location, sender, sender instanceof PlayerMock player ? player : null);
+    }
+
+    private PlayerMock onlinePlayers(ServerMock server) throws CommandSyntaxException {
+        server.addPlayer("Alice");
+        PlayerMock hidden = server.addPlayer("AlexHidden");
+        hidden.setOp(true);
+        dispatcher.execute("hide", source(hidden, server));
+        assertThat(HideCommand.isHidden(hidden)).isTrue();
+        return hidden;
+    }
+
+    private PlayerMock moderator(ServerMock server, String... permissions) {
+        PlayerMock player = server.addPlayer("Moderator");
+        player.setOp(false);
+        for (String permission : permissions) {
+            player.addAttachment(server.getPluginManager().getPlugin("UltiTools"), permission, true);
+        }
+        return player;
+    }
+
+    private RemoteConsoleCommandSender rcon(String permission) {
+        RemoteConsoleCommandSender sender = mock(RemoteConsoleCommandSender.class);
+        when(sender.hasPermission(permission)).thenReturn(true);
+        return sender;
+    }
+
+    private String permission(String name) {
+        return name.equals("tempban") ? "ultiessentials.ban.temp" : "ultiessentials." + name;
+    }
+
+    private void ban(String name) {
+        assertThat(bans.banPlayer(UUID.randomUUID(), name, "test", null, "Console"))
+                .isEqualTo(BanService.BanResult.SUCCESS);
     }
 }

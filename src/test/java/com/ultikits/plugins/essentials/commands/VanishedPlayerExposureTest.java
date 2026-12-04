@@ -1,233 +1,153 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
-import com.ultikits.plugins.essentials.service.BanService;
 import com.ultikits.plugins.essentials.service.TpaService;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.Bukkit;
-import org.bukkit.command.Command;
-import org.bukkit.entity.Player;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.lang.reflect.Field;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
-/**
- * A vanished player stays hidden from players who may not see vanished players, on every path the
- * maintainer decided on 2026-09-27 (UltiKits/UltiEssentials#56): {@code /tpa} and {@code /tpahere}
- * treat the vanished target as offline, ban completion leaves the name out, and un-vanishing works
- * whatever {@code features.hide.enabled} says.
- */
-@DisplayName("A vanished player is not exposed through /tpa, /tpahere or ban completion, and can always un-vanish (#56)")
+@UltiToolsTest(UltiEssentials.class)
 class VanishedPlayerExposureTest {
-
-    private static final String SEE = "ultiessentials.hide.see";
-
+    @Autowired
     private EssentialsConfig config;
-    private Player vanished;
-    private Player sender;
+
+    @Autowired
+    private TpaService tpa;
+
+    @Autowired
+    private Messages messages;
+
+    @Autowired
+    private HideCommand hideCommand;
+
+    private Plugin framework;
+    private PlayerMock vanished;
+    private PlayerMock sender;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        config = new EssentialsConfig();
-        when(Bukkit.getServer().getPluginManager().getPlugin("UltiTools")).thenReturn(mock(Plugin.class));
-        hiddenPlayers().clear();
-        vanished = EssentialsTestHelper.createMockPlayer("Ghost", UUID.randomUUID());
-        when(vanished.isOnline()).thenReturn(true);
-        sender = EssentialsTestHelper.createMockPlayer("Seeker", UUID.randomUUID());
-        when(sender.isOnline()).thenReturn(true);
-        when(Bukkit.getServer().getPlayer(eq("Ghost"))).thenReturn(vanished);
-        doReturn(Arrays.asList(vanished, sender)).when(Bukkit.getServer()).getOnlinePlayers();
+    void setUp(ServerMock server) {
+        if (server.getWorlds().isEmpty()) {
+            server.addSimpleWorld("vanish_visibility");
+        }
+        framework = server.getPluginManager().getPlugin("UltiTools");
+        vanished = server.addPlayer("Ghost");
+        sender = server.addPlayer("Seeker");
+        assertThat(server.getPlayerExact("Ghost")).isSameAs(vanished);
+        vanished.setLocale(Locale.SIMPLIFIED_CHINESE);
+        sender.setLocale(Locale.ENGLISH);
+        vanished.addAttachment(framework, "ultiessentials.hide", true);
+        vanished.addAttachment(framework, "ultiessentials.tpa", true);
+        sender.addAttachment(framework, "ultiessentials.tpa", true);
+        sender.addAttachment(framework, "ultiessentials.tpahere", true);
+        sender.addAttachment(framework, "ultiessentials.hide.see", false);
+        drain(vanished);
+        assertThat(vanished.performCommand("hide")).isTrue();
+        assertThat(HideCommand.isHidden(vanished)).isTrue();
+        assertThat(sender.canSee(vanished)).isFalse();
+        new MessageAssertions(messages).assertMessage(vanished, messages.key("essentials.hide.enabled"));
+        drain(sender);
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        hiddenPlayers().clear();
-        EssentialsTestHelper.tearDown();
+    void clearFixtures() {
+        config.setHideEnabled(true);
+        tpa.cancelRequest(vanished.getUniqueId());
+        if (HideCommand.isHidden(vanished)) {
+            vanished.performCommand("hide");
+        }
+        vanished.disconnect();
+        sender.disconnect();
     }
 
-    @SuppressWarnings("unchecked")
-    private static Set<UUID> hiddenPlayers() throws Exception {
-        Field field = HideCommand.class.getDeclaredField("HIDDEN_PLAYERS");
-        field.setAccessible(true); // NOPMD
-        return (Set<UUID>) field.get(null);
+    @ParameterizedTest
+    @ValueSource(strings = {"tpa", "tpahere"})
+    void requestsToVanishedPlayersAreIndistinguishableFromOfflineTargets(String label) {
+        assertThat(sender.performCommand(label + " Ghost")).isTrue();
+
+        new MessageAssertions(messages).assertMessage(sender, messages.key("essentials.tpa.player_offline"));
+        assertThat(tpa.getRequest(vanished.getUniqueId())).isNull();
+        assertThat(vanished.nextComponentMessage()).isNull();
     }
 
-    private void vanish() throws Exception {
-        hiddenPlayers().add(vanished.getUniqueId());
+    @Test
+    void vanishedPlayerStillReachesTheSelfRequestPath() {
+        assertThat(vanished.performCommand("tpa Ghost")).isTrue();
+
+        new MessageAssertions(messages).assertMessage(vanished, messages.key("essentials.tpa.self"));
+        assertThat(tpa.getRequest(vanished.getUniqueId())).isNull();
+        assertThat(vanished.nextComponentMessage()).isNull();
     }
 
-    @Nested
-    @DisplayName("/tpa and /tpahere")
-    class TeleportRequests {
+    @Test
+    void senderWithVisibilityPermissionCanStillSendARequest() {
+        sender.addAttachment(framework, "ultiessentials.hide.see", true);
 
-        private TpaService tpaService;
+        assertThat(sender.performCommand("tpa Ghost")).isTrue();
 
-        @BeforeEach
-        void services() {
-            tpaService = mock(TpaService.class);
-            when(tpaService.sendTpaRequest(any(), any())).thenReturn(TpaService.TpaResult.SENT);
-            when(tpaService.sendTpaHereRequest(any(), any())).thenReturn(TpaService.TpaResult.SENT);
-        }
-
-        private TpaCommand tpa() throws Exception {
-            TpaCommand command = new TpaCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "tpaService", tpaService);
-            EssentialsTestHelper.setField(command, "config", config);
-            return command;
-        }
-
-        private TpaHereCommand tpaHere() throws Exception {
-            TpaHereCommand command = new TpaHereCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "tpaService", tpaService);
-            EssentialsTestHelper.setField(command, "config", config);
-            return command;
-        }
-
-        @Test
-        @DisplayName("/tpa to a vanished player answers as for an offline player and sends nothing")
-        void tpaTreatsAVanishedTargetAsOffline() throws Exception {
-            vanish();
-
-            tpa().sendTpa(sender, "Ghost");
-
-            verify(tpaService, never()).sendTpaRequest(any(), any());
-            verify(sender).sendMessage(CatalogueText.text("zh", "essentials.tpa.player_offline"));
-            verify(vanished, never()).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("/tpahere to a vanished player answers as for an offline player and sends nothing")
-        void tpaHereTreatsAVanishedTargetAsOffline() throws Exception {
-            vanish();
-
-            tpaHere().sendTpaHere(sender, "Ghost");
-
-            verify(tpaService, never()).sendTpaHereRequest(any(), any());
-            verify(sender).sendMessage(CatalogueText.text("zh", "essentials.tpa.player_offline"));
-            verify(vanished, never()).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("A vanished player naming themselves reaches the self-request answer, not \"player offline\"")
-        void aVanishedPlayerStillSeesThemselves() throws Exception {
-            vanish();
-            when(tpaService.sendTpaRequest(vanished, vanished)).thenReturn(TpaService.TpaResult.SELF_REQUEST);
-
-            tpa().sendTpa(vanished, "Ghost");
-
-            verify(tpaService).sendTpaRequest(vanished, vanished);
-            verify(vanished, never()).sendMessage(CatalogueText.text("zh", "essentials.tpa.player_offline"));
-        }
-
-        @Test
-        @DisplayName("A sender who may see vanished players still reaches them")
-        void aSenderWhoMaySeeVanishedPlayersReachesThem() throws Exception {
-            vanish();
-            when(sender.hasPermission(SEE)).thenReturn(true);
-
-            tpa().sendTpa(sender, "Ghost");
-
-            verify(tpaService).sendTpaRequest(sender, vanished);
-        }
+        var request = tpa.getRequest(vanished.getUniqueId());
+        assertThat(request).isNotNull();
+        assertThat(request.getSenderUuid()).isEqualTo(sender.getUniqueId());
+        assertThat(request.getTargetUuid()).isEqualTo(vanished.getUniqueId());
+        new MessageAssertions(messages).assertMessage(vanished, messages.key("essentials.tpa.request_to_you"),
+                Arg.string("player", sender.getName()));
     }
 
-    @Nested
-    @DisplayName("ban completion")
-    class BanCompletion {
-        @BeforeEach
-        void grantCompletionPermissions() {
-            when(sender.hasPermission("ultiessentials.ban")).thenReturn(true);
-            when(sender.hasPermission("ultiessentials.ban.temp")).thenReturn(true);
-            when(vanished.hasPermission("ultiessentials.ban")).thenReturn(true);
-        }
+    @Test
+    void disablingVanishAllowsUnvanishButRefusesANewVanish() {
+        config.setHideEnabled(false);
 
-        @Test
-        @DisplayName("/ban and /tempban completion leave a vanished player out for a sender who may not see them")
-        void completionHidesVanishedPlayers() throws Exception {
-            vanish();
-            BanCommand ban = new BanCommand();
-            EssentialsTestHelper.setField(ban, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(ban, "banService", mock(BanService.class));
-            TempBanCommand tempBan = new TempBanCommand();
-            EssentialsTestHelper.setField(tempBan, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(tempBan, "banService", mock(BanService.class));
+        assertThat(vanished.performCommand("hide")).isTrue();
+        assertThat(HideCommand.isHidden(vanished)).isFalse();
+        assertThat(sender.canSee(vanished)).isTrue();
+        var replies = new MessageAssertions(messages);
+        replies.assertMessage(vanished, messages.key("essentials.hide.disabled"));
 
-            List<String> banNames = ban.onTabComplete(sender, mock(Command.class), "ban", new String[]{""});
-            List<String> tempBanNames = tempBan.onTabComplete(sender, mock(Command.class), "tempban", new String[]{""});
-
-            assertThat(banNames).contains("Seeker").doesNotContain("Ghost");
-            assertThat(tempBanNames).contains("Seeker").doesNotContain("Ghost");
-        }
-
-        @Test
-        @DisplayName("A vanished player's own name stays in their own completions")
-        void aVanishedPlayerCompletesTheirOwnName() throws Exception {
-            vanish();
-            BanCommand ban = new BanCommand();
-            EssentialsTestHelper.setField(ban, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(ban, "banService", mock(BanService.class));
-
-            assertThat(ban.onTabComplete(vanished, mock(Command.class), "ban", new String[]{""})).contains("Ghost", "Seeker");
-        }
-
-        @Test
-        @DisplayName("A sender who may see vanished players gets their names")
-        void completionShowsVanishedPlayersToThoseWhoMaySee() throws Exception {
-            vanish();
-            when(sender.hasPermission(SEE)).thenReturn(true);
-            BanCommand ban = new BanCommand();
-            EssentialsTestHelper.setField(ban, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(ban, "banService", mock(BanService.class));
-
-            assertThat(ban.onTabComplete(sender, mock(Command.class), "ban", new String[]{""})).contains("Ghost", "Seeker");
-        }
+        assertThat(vanished.performCommand("hide")).isTrue();
+        assertThat(HideCommand.isHidden(vanished)).isFalse();
+        assertThat(sender.canSee(vanished)).isTrue();
+        replies.assertMessage(vanished, messages.key("essentials.error.feature_disabled"));
     }
 
-    @Nested
-    @DisplayName("un-vanish with features.hide.enabled false")
-    class UnvanishWhileDisabled {
+    @Test
+    void vanillaVisibilityAndTheModuleRegistryAreRestoredByTheAlias() {
+        assertThat(vanished.performCommand("vanish")).isTrue();
 
-        @Test
-        @DisplayName("A vanished player can un-vanish after the switch was turned off; the switch refuses only a new vanish")
-        void unvanishWorksWhateverTheSwitchSays() throws Exception {
-            vanish();
-            config.setHideEnabled(false);
-            HideCommand hide = new HideCommand(config);
-            EssentialsTestHelper.setField(hide, "plugin", EssentialsTestHelper.getMockPlugin());
+        assertThat(HideCommand.isHidden(vanished)).isFalse();
+        assertThat(sender.canSee(vanished)).isTrue();
+        new MessageAssertions(messages).assertMessage(vanished, messages.key("essentials.hide.disabled"));
+    }
 
-            hide.toggleHide(vanished);
+    @Test
+    void quittingRemovesTheVanishEntry() {
+        assertThat(vanished.disconnect()).isTrue();
 
-            assertThat(HideCommand.isHidden(vanished)).isFalse();
-            verify(sender).showPlayer(any(Plugin.class), eq(vanished));
-            verify(vanished).sendMessage(CatalogueText.text("zh", "essentials.hide.disabled"));
+        assertThat(HideCommand.isHidden(vanished)).isFalse();
+    }
 
-            hide.toggleHide(vanished);
+    @Test
+    void helpDescribesHowToToggleVanish() {
+        hideCommand.handleHelp(vanished);
 
-            assertThat(HideCommand.isHidden(vanished)).isFalse();
-            verify(vanished).sendMessage(CatalogueText.text("zh", "essentials.error.feature_disabled"));
+        new MessageAssertions(messages).assertMessage(vanished, messages.key("essentials.help.hide"));
+    }
+
+    private void drain(PlayerMock player) {
+        while (player.nextComponentMessage() != null) {
         }
     }
 }

@@ -2,16 +2,21 @@ package com.ultikits.plugins.essentials.service;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.BanData;
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import lombok.extern.slf4j.Slf4j;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
 import org.bukkit.BanList;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 import com.ultikits.ultitools.annotations.PostConstruct;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -38,6 +43,9 @@ public class BanService {
 
     @Autowired
     private UltiToolsPlugin plugin;
+
+    @Autowired
+    private Messages messages;
 
     @Autowired
     private EssentialsConfig config;
@@ -100,7 +108,7 @@ public class BanService {
             .uuid(UUID.randomUUID())
             .playerUuid(targetUuid.toString())
             .playerName(targetName)
-            .reason(reason != null ? reason : plugin.i18n("essentials.ban.no_reason"))
+            .reason(reason != null ? reason : MessageText.fallback(messages, "essentials.ban.no_reason"))
             .bannedBy(operatorUuid != null ? operatorUuid.toString() : null)
             .bannedByName(operatorName)
             .banTime(now)
@@ -114,7 +122,7 @@ public class BanService {
         // Kick the player if online
         Player target = Bukkit.getPlayer(targetUuid);
         if (target != null) {
-            target.kickPlayer(formatKickMessage(ban));
+            target.kick(formatKickMessage(ban, target));
         }
         
         return BanResult.SUCCESS;
@@ -172,7 +180,7 @@ public class BanService {
             return IpBanResult.ALREADY_BANNED;
         }
         BanData ban = BanData.builder().uuid(UUID.randomUUID()).playerName(ip)
-                .reason(reason != null ? reason : plugin.i18n("essentials.ban.no_reason"))
+                .reason(reason != null ? reason : MessageText.fallback(messages, "essentials.ban.no_reason"))
                 .bannedBy(operatorUuid != null ? operatorUuid.toString() : null)
                 .bannedByName(operatorName).banTime(System.currentTimeMillis()).expireTime(-1)
                 .active(true).ipAddress(ip).build();
@@ -184,7 +192,7 @@ public class BanService {
             java.net.InetSocketAddress socket = player.getAddress();
             if (socket != null && socket.getAddress() != null
                     && ip.equals(socket.getAddress().getHostAddress())) {
-                player.kickPlayer(formatKickMessage(ban));
+                player.kick(formatKickMessage(ban, player));
             }
         }
         return IpBanResult.SUCCESS;
@@ -292,13 +300,13 @@ public class BanService {
             try {
                 banOperator.update(ban);
             } catch (IllegalAccessException e) {
-                log.error(plugin.i18n("essentials.log.ban_update_failed"), e);
+                log.error(MessageText.fallback(messages, "essentials.log.ban_update_failed"), e);
             }
         }
 
         List<BanData> stillActive = activeBansMatching(column, value);
         if (!stillActive.isEmpty()) {
-            log.error(plugin.i18n("essentials.log.unban_still_active"), subject, stillActive.size(), activeBans.size());
+            log.error(MessageText.fallback(messages, "essentials.log.unban_still_active", Arg.string("subject", String.valueOf(subject)), Arg.number("remaining", stillActive.size()), Arg.number("attempted", activeBans.size())));
             return UnbanResult.FAILED;
         }
         return UnbanResult.REMOVED;
@@ -365,35 +373,30 @@ public class BanService {
             .list();
     }
     
-    /**
-     * Formats the kick message for a banned player.
-     * 
-     * @param ban the ban data
-     * @return the formatted kick message
-     */
-    public String formatKickMessage(BanData ban) {
-        StringBuilder message = new StringBuilder();
-        message.append(plugin.i18n("essentials.ban.kick.title")).append("\n\n");
-        message.append(String.format(plugin.i18n("essentials.ban.kick.reason"), ban.getReason())).append("\n");
-        message.append(String.format(plugin.i18n("essentials.ban.kick.operator"), ban.getBannedByName())).append("\n");
-        
-        if (ban.isPermanent()) {
-            message.append(plugin.i18n("essentials.ban.kick.permanent")).append("\n");
-        } else {
-            message.append(String.format(plugin.i18n("essentials.ban.kick.remaining"),
-                    formatDuration(ban.getRemainingTime()))).append("\n");
-        }
-        
-        message.append("\n").append(plugin.i18n("essentials.ban.kick.appeal"));
-        return message.toString();
+    public Component formatKickMessage(BanData ban, Audience recipient) {
+        Component duration = ban.isPermanent()
+                ? messages.render(messages.key("essentials.ban.kick.permanent"), recipient)
+                : messages.render(messages.key("essentials.ban.kick.remaining"), recipient,
+                        Arg.component("duration", formatDuration(ban.getRemainingTime(), recipient)));
+        return Component.text()
+                .append(messages.render(messages.key("essentials.ban.kick.title"), recipient))
+                .append(Component.newline(), Component.newline())
+                .append(messages.render(messages.key("essentials.ban.kick.reason"), recipient,
+                        Arg.string("reason", String.valueOf(ban.getReason()))))
+                .append(Component.newline())
+                .append(messages.render(messages.key("essentials.ban.kick.operator"), recipient,
+                        Arg.string("operator", String.valueOf(ban.getBannedByName()))))
+                .append(Component.newline(), duration, Component.newline(), Component.newline())
+                .append(messages.render(messages.key("essentials.ban.kick.appeal"), recipient))
+                .build();
     }
     
     /**
-     * Formats duration in human-readable format, in the server's language.
+     * Formats a duration in the recipient's language.
      */
-    public String formatDuration(long millis) {
+    public Component formatDuration(long millis, Audience recipient) {
         if (millis <= 0) {
-            return plugin.i18n("essentials.duration.expired");
+            return messages.render(messages.key("essentials.duration.expired"), recipient);
         }
         
         long days = TimeUnit.MILLISECONDS.toDays(millis);
@@ -401,13 +404,18 @@ public class BanService {
         long minutes = TimeUnit.MILLISECONDS.toMinutes(millis) % 60;
         long seconds = TimeUnit.MILLISECONDS.toSeconds(millis) % 60;
         
-        StringBuilder sb = new StringBuilder();
-        if (days > 0) sb.append(String.format(plugin.i18n("essentials.duration.days"), days)).append(' ');
-        if (hours > 0) sb.append(String.format(plugin.i18n("essentials.duration.hours"), hours)).append(' ');
-        if (minutes > 0) sb.append(String.format(plugin.i18n("essentials.duration.minutes"), minutes)).append(' ');
-        if (seconds > 0 || sb.length() == 0) sb.append(String.format(plugin.i18n("essentials.duration.seconds"), seconds));
-        
-        return sb.toString().trim();
+        List<Component> parts = new ArrayList<>(4);
+        appendDuration(parts, recipient, "days", days, days > 0);
+        appendDuration(parts, recipient, "hours", hours, hours > 0);
+        appendDuration(parts, recipient, "minutes", minutes, minutes > 0);
+        appendDuration(parts, recipient, "seconds", seconds, seconds > 0 || parts.isEmpty());
+        return Component.join(net.kyori.adventure.text.JoinConfiguration.separator(Component.space()), parts);
+    }
+
+    private void appendDuration(List<Component> parts, Audience recipient, String unit, long value, boolean include) {
+        if (include) {
+            parts.add(messages.render(messages.key("essentials.duration." + unit), recipient, Arg.number(unit, value)));
+        }
     }
     
     /**

@@ -2,8 +2,11 @@ package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.service.BanService;
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
@@ -38,7 +41,7 @@ public class BanCommand extends BaseEssentialsCommand {
     
     @CmdMapping(format = "<player>")
     public void ban(@CmdSender CommandSender sender, @CmdParam(value = "player", suggest = "suggestBanPlayers") String playerName) {
-        banWithReason(sender, playerName, i18n("essentials.ban.no_reason"));
+        banWithReason(sender, playerName, null);
     }
     
     @CmdMapping(format = "<player> <reason>")
@@ -49,12 +52,13 @@ public class BanCommand extends BaseEssentialsCommand {
     ) {
         OfflinePlayer target = Bukkit.getOfflinePlayer(playerName);
         if (target.getUniqueId() == null && !target.hasPlayedBefore()) {
-            sender.sendMessage(i18n("essentials.ban.player_not_found") + playerName);
+            messages.send(sender, messages.key("essentials.ban.player_not_found"), Arg.string("player", playerName));
             return;
         }
         
         UUID operatorUuid = sender instanceof Player ? ((Player) sender).getUniqueId() : null;
-        String operatorName = sender instanceof Player ? sender.getName() : i18n("essentials.ban.console");
+        String operatorName = sender instanceof Player ? sender.getName()
+                : MessageText.fallback(messages, "essentials.ban.console");
         
         BanService.BanResult result = banService.banPlayer(
             target.getUniqueId(),
@@ -66,14 +70,18 @@ public class BanCommand extends BaseEssentialsCommand {
         
         switch (result) {
             case SUCCESS:
-                announce(sender, String.format(i18n("essentials.ban.broadcast"), target.getName(), operatorName),
-                    i18n("essentials.ban.reason") + reason);
+                boolean broadcast = config.isBanBroadcast();
+                Text operatorText = sender instanceof Player ? Text.plain(operatorName) : Text.of(messages.key("essentials.ban.console"));
+                Text reasonText = reason == null ? Text.of(messages.key("essentials.ban.no_reason")) : Text.plain(reason);
+                announce(sender, broadcast, Text.of(messages.key("essentials.ban.broadcast"),
+                        Arg.string("player", String.valueOf(target.getName())), Arg.text("operator", operatorText)));
+                announce(sender, broadcast, Text.of(messages.key("essentials.ban.reason"), Arg.text("reason", reasonText)));
                 break;
             case ALREADY_BANNED:
-                sender.sendMessage(i18n("essentials.ban.already_banned"));
+                messages.send(sender, messages.key("essentials.ban.already_banned"));
                 break;
             case DISABLED:
-                sender.sendMessage(i18n("essentials.ban.disabled"));
+                messages.send(sender, messages.key("essentials.ban.disabled"));
                 break;
             default:
                 // Handle unexpected result types
@@ -81,30 +89,10 @@ public class BanCommand extends BaseEssentialsCommand {
         }
     }
     
-    /**
-     * Announces a ban: to everyone when {@code features.ban.broadcast-ban} is on (the declared
-     * default, and this command's behaviour before the switch was read), otherwise to the issuer
-     * alone. The broadcast is the issuer's only confirmation, so with the switch off the same lines
-     * still reach them rather than the ban succeeding in silence (UltiKits/UltiEssentials#27).
-     *
-     * @param sender the command's issuer
-     * @param lines  the announcement, in order
-     */
-    private void announce(CommandSender sender, String... lines) {
-        boolean broadcast = config.isBanBroadcast();
-        for (String line : lines) {
-            if (broadcast) {
-                Bukkit.broadcastMessage(line);
-            } else {
-                sender.sendMessage(line);
-            }
-        }
-    }
-
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.ban.usage"));
-        sender.sendMessage(i18n("essentials.help.ban"));
+        messages.send(sender, messages.key("essentials.help.ban.usage"));
+        messages.send(sender, messages.key("essentials.help.ban"));
     }
     
 }

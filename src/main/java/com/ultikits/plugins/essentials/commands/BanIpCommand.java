@@ -1,10 +1,12 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.plugins.essentials.service.BanService;
+import com.ultikits.plugins.essentials.utils.MessageText;
+import com.ultikits.ultitools.text.Text;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
-import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -22,7 +24,7 @@ public class BanIpCommand extends BaseEssentialsCommand {
 
     @CmdMapping(format = "<ip>")
     public void ban(@CmdSender CommandSender sender, @CmdParam("ip") String ip) {
-        banWithReason(sender, ip, i18n("essentials.ban.no_reason"));
+        banWithReason(sender, ip, null);
     }
 
     @CmdMapping(format = "<ip> <reason>")
@@ -30,36 +32,39 @@ public class BanIpCommand extends BaseEssentialsCommand {
                               @CmdParam("reason") String reason) {
         String ip = BanService.normalizeIpAddress(address);
         if (ip == null) {
-            sender.sendMessage(i18n("essentials.ipban.invalid"));
+            messages.send(sender, messages.key("essentials.ipban.invalid"));
             return;
         }
         UUID issuer = sender instanceof Player ? ((Player) sender).getUniqueId() : null;
-        String name = sender instanceof Player ? sender.getName() : i18n("essentials.ban.console");
+        String name = sender instanceof Player ? sender.getName() : MessageText.fallback(messages, "essentials.ban.console");
         BanService.IpBanResult result = banService.banIp(ip, reason, issuer, name);
         switch (result) {
             case SUCCESS:
-                sender.sendMessage(String.format(i18n("essentials.ipban.success"), ip));
+                messages.send(sender, messages.key("essentials.ipban.success"), Arg.string("address", String.valueOf(ip)));
                 if (config.isBanBroadcast()) {
-                    Bukkit.broadcastMessage(String.format(i18n("essentials.ipban.broadcast"), ip, name, reason));
+                    Text operatorText = sender instanceof Player ? Text.plain(name) : Text.of(messages.key("essentials.ban.console"));
+                    Text reasonText = reason == null ? Text.of(messages.key("essentials.ban.no_reason")) : Text.plain(reason);
+                    announce(sender, true, Text.of(messages.key("essentials.ipban.broadcast"),
+                            Arg.string("address", ip), Arg.text("operator", operatorText), Arg.text("reason", reasonText)));
                 }
                 break;
             case ALREADY_BANNED:
-                sender.sendMessage(String.format(i18n("essentials.ipban.already_banned"), ip));
+                messages.send(sender, messages.key("essentials.ipban.already_banned"), Arg.string("address", String.valueOf(ip)));
                 break;
             case DISABLED:
-                sender.sendMessage(i18n("essentials.ban.disabled"));
+                messages.send(sender, messages.key("essentials.ban.disabled"));
                 break;
             case INVALID_ADDRESS:
-                sender.sendMessage(i18n("essentials.ipban.invalid"));
+                messages.send(sender, messages.key("essentials.ipban.invalid"));
                 break;
             case FAILED:
-                sender.sendMessage(String.format(i18n("essentials.ipban.failed"), ip));
+                messages.send(sender, messages.key("essentials.ipban.failed"), Arg.string("address", String.valueOf(ip)));
                 break;
         }
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.banip.usage"));
+        messages.send(sender, messages.key("essentials.help.banip.usage"));
     }
 }

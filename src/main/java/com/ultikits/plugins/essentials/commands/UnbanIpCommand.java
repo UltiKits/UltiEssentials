@@ -1,10 +1,11 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Text;
 import com.ultikits.plugins.essentials.service.BanService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
-import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 
 /** Lifts all matching module records, confirming the store before announcing success. */
@@ -21,33 +22,33 @@ public class UnbanIpCommand extends BaseEssentialsCommand {
     public void unban(@CmdSender CommandSender sender, @CmdParam("ip") String address) {
         String ip = BanService.normalizeIpAddress(address);
         if (ip == null) {
-            sender.sendMessage(i18n("essentials.ipban.invalid"));
+            messages.send(sender, messages.key("essentials.ipban.invalid"));
             return;
         }
         BanService.UnbanResult result = banService.unbanIp(ip);
         if (result == BanService.UnbanResult.FAILED) {
-            sender.sendMessage(String.format(i18n("essentials.ipunban.failed"), ip));
+            messages.send(sender, messages.key("essentials.ipunban.failed"), Arg.string("address", String.valueOf(ip)));
             return;
         }
         boolean removed = result == BanService.UnbanResult.REMOVED;
         if (banService.isIpBannedInServerBanList(ip)) {
             if (removed) {
-                sender.sendMessage(String.format(i18n("essentials.ipunban.plugin_only"), ip));
+                messages.send(sender, messages.key("essentials.ipunban.plugin_only"), Arg.string("address", String.valueOf(ip)));
             } else {
-                sender.sendMessage(String.format(i18n("essentials.ipunban.server_only"), ip));
+                messages.send(sender, messages.key("essentials.ipunban.server_only"), Arg.string("address", String.valueOf(ip)));
             }
         } else if (removed) {
-            sender.sendMessage(String.format(i18n("essentials.ipunban.success"), ip));
+            messages.send(sender, messages.key("essentials.ipunban.success"), Arg.string("address", String.valueOf(ip)));
             if (config.isUnbanBroadcast()) {
-                Bukkit.broadcastMessage(String.format(i18n("essentials.ipunban.broadcast"), ip));
+                announce(sender, true, Text.of(messages.key("essentials.ipunban.broadcast"), Arg.string("address", ip)));
             }
         } else {
-            sender.sendMessage(String.format(i18n("essentials.ipunban.not_banned"), ip));
+            messages.send(sender, messages.key("essentials.ipunban.not_banned"), Arg.string("address", String.valueOf(ip)));
         }
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.unbanip.usage"));
+        messages.send(sender, messages.key("essentials.help.unbanip.usage"));
     }
 }

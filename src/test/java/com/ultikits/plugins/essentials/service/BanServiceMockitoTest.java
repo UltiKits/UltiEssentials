@@ -1,13 +1,18 @@
 package com.ultikits.plugins.essentials.service;
 
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.BanData;
 import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.Query;
-import org.bukkit.entity.Player;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.*;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -22,19 +27,20 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
- * Mockito-based unit tests for BanService.
- * Does NOT use MockBukkit - uses pure Mockito mocking.
- * <p>
- * 使用纯 Mockito 测试封禁服务。
+ * Ban service tests with a controlled data store and real module messages.
  *
  * @author wisdomme
  * @version 1.0.0
  */
 @DisplayName("BanService Tests (Mockito)")
+@UltiToolsTest(UltiEssentials.class)
 class BanServiceMockitoTest {
 
+    @Autowired
+    private Messages messages;
     private BanService banService;
     private EssentialsConfig config;
+    private ServerMock server;
 
     @SuppressWarnings("unchecked")
     private DataOperator<BanData> banOperator = mock(DataOperator.class);
@@ -46,15 +52,17 @@ class BanServiceMockitoTest {
     private UUID operatorUuid;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
+    void setUp(ServerMock server) throws Exception {
+        this.server = server;
+        var framework = (JavaPlugin) server.getPluginManager().getPlugin("UltiTools");
+        framework.getConfig().set("fallback-language", "zh");
 
         config = new EssentialsConfig();
         // ban is enabled by default
 
         banService = new BanService();
         EssentialsTestHelper.setField(banService, "config", config);
-        EssentialsTestHelper.setField(banService, "plugin", CatalogueText.plugin("zh"));
+        EssentialsTestHelper.setField(banService, "messages", messages);
         EssentialsTestHelper.setField(banService, "banOperator", banOperator);
 
         playerUuid = UUID.randomUUID();
@@ -67,11 +75,6 @@ class BanServiceMockitoTest {
         when(query.where(anyString())).thenReturn(query);
         when(query.eq(any())).thenReturn(query);
         when(query.and(anyString())).thenReturn(query);
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
     }
 
     // ==================== Ban Player Tests ====================
@@ -235,24 +238,26 @@ class BanServiceMockitoTest {
         void shouldKickOnlinePlayerAfterBan() throws Exception {
             when(query.list()).thenReturn(new ArrayList<>());
 
-            // Mock Bukkit.getPlayer to return an online player
-            Player onlinePlayer = EssentialsTestHelper.createMockPlayer("TestPlayer", playerUuid);
-            when(EssentialsTestHelper.getMockServer().getPlayer(playerUuid)).thenReturn(onlinePlayer);
+            if (server.getWorlds().isEmpty()) {
+                server.addSimpleWorld("world");
+            }
+            PlayerMock onlinePlayer = new PlayerMock(server, "TestPlayer", playerUuid);
+            server.addPlayer(onlinePlayer);
+
+            assertThat(onlinePlayer.isOnline()).isTrue();
 
             banService.banPlayer(
                 playerUuid, "TestPlayer", "Kicked",
                 operatorUuid, "Admin"
             );
 
-            verify(onlinePlayer).kickPlayer(anyString());
+            assertThat(onlinePlayer.isOnline()).isFalse();
         }
 
         @Test
         @DisplayName("Should not throw when player is offline during ban")
         void shouldNotThrowWhenPlayerIsOffline() throws Exception {
             when(query.list()).thenReturn(new ArrayList<>());
-            when(EssentialsTestHelper.getMockServer().getPlayer(playerUuid)).thenReturn(null);
-
             BanService.BanResult result = banService.banPlayer(
                 playerUuid, "TestPlayer", "Offline ban",
                 operatorUuid, "Admin"
@@ -571,57 +576,6 @@ class BanServiceMockitoTest {
         }
     }
 
-    // ==================== Format Kick Message Tests ====================
-
-    @Nested
-    @DisplayName("formatKickMessage")
-    class FormatKickMessageTests {
-
-        @Test
-        @DisplayName("Should format permanent ban message")
-        void shouldFormatPermanentBanMessage() throws Exception {
-            BanData ban = BanData.builder()
-                .uuid(UUID.randomUUID())
-                .playerUuid(playerUuid.toString())
-                .playerName("TestPlayer")
-                .reason("Cheating")
-                .bannedByName("Admin")
-                .banTime(System.currentTimeMillis())
-                .expireTime(-1)
-                .active(true)
-                .build();
-
-            String message = banService.formatKickMessage(ban);
-
-            assertThat(message).contains("你已被封禁");
-            assertThat(message).contains("Cheating");
-            assertThat(message).contains("Admin");
-            assertThat(message).contains("永久封禁");
-        }
-
-        @Test
-        @DisplayName("Should format temporary ban message with remaining time")
-        void shouldFormatTempBanMessage() throws Exception {
-            BanData ban = BanData.builder()
-                .uuid(UUID.randomUUID())
-                .playerUuid(playerUuid.toString())
-                .playerName("TestPlayer")
-                .reason("Griefing")
-                .bannedByName("Mod")
-                .banTime(System.currentTimeMillis())
-                .expireTime(System.currentTimeMillis() + TimeUnit.DAYS.toMillis(2))
-                .active(true)
-                .build();
-
-            String message = banService.formatKickMessage(ban);
-
-            assertThat(message).contains("你已被封禁");
-            assertThat(message).contains("Griefing");
-            assertThat(message).contains("Mod");
-            assertThat(message).contains("剩余时间");
-        }
-    }
-
     // ==================== Duration Parsing Tests ====================
 
     @Nested
@@ -714,73 +668,6 @@ class BanServiceMockitoTest {
         void shouldHandleUppercaseInput() {
             long duration = BanService.parseDuration("7D");
             assertThat(duration).isEqualTo(TimeUnit.DAYS.toMillis(7));
-        }
-    }
-
-    // ==================== Duration Formatting Tests ====================
-
-    @Nested
-    @DisplayName("formatDuration (static)")
-    class FormatDurationTests {
-
-        @Test
-        @DisplayName("Should format days")
-        void shouldFormatDays() {
-            String formatted = banService.formatDuration(TimeUnit.DAYS.toMillis(7));
-            assertThat(formatted).contains("7天");
-        }
-
-        @Test
-        @DisplayName("Should format hours")
-        void shouldFormatHours() {
-            String formatted = banService.formatDuration(TimeUnit.HOURS.toMillis(5));
-            assertThat(formatted).contains("5小时");
-        }
-
-        @Test
-        @DisplayName("Should format minutes")
-        void shouldFormatMinutes() {
-            String formatted = banService.formatDuration(TimeUnit.MINUTES.toMillis(30));
-            assertThat(formatted).contains("30分钟");
-        }
-
-        @Test
-        @DisplayName("Should format seconds")
-        void shouldFormatSeconds() {
-            String formatted = banService.formatDuration(TimeUnit.SECONDS.toMillis(45));
-            assertThat(formatted).contains("45秒");
-        }
-
-        @Test
-        @DisplayName("Should format combined duration")
-        void shouldFormatCombinedDuration() {
-            long duration = TimeUnit.DAYS.toMillis(1) + TimeUnit.HOURS.toMillis(2) + TimeUnit.MINUTES.toMillis(30);
-            String formatted = banService.formatDuration(duration);
-            assertThat(formatted).contains("1天");
-            assertThat(formatted).contains("2小时");
-            assertThat(formatted).contains("30分钟");
-        }
-
-        @Test
-        @DisplayName("Should format zero as expired")
-        void shouldFormatZeroAsExpired() {
-            String formatted = banService.formatDuration(0);
-            assertThat(formatted).isEqualTo("已过期");
-        }
-
-        @Test
-        @DisplayName("Should format negative as expired")
-        void shouldFormatNegativeAsExpired() {
-            String formatted = banService.formatDuration(-1000);
-            assertThat(formatted).isEqualTo("已过期");
-        }
-
-        @Test
-        @DisplayName("Should format 0 seconds for very small positive value")
-        void shouldFormatZeroSecondsForSmallValue() {
-            // 500ms = 0 seconds, 0 minutes, 0 hours, 0 days -> "0秒"
-            String formatted = banService.formatDuration(500);
-            assertThat(formatted).contains("0秒");
         }
     }
 

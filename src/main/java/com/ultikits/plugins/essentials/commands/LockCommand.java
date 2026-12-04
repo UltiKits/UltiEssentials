@@ -31,7 +31,7 @@ public class LockCommand extends BaseEssentialsCommand {
         Block target = player.getTargetBlockExact(5);
         
         if (target == null) {
-            player.sendMessage(i18n("essentials.lock.look_at_container"));
+            messages.send(player, messages.key("essentials.lock.look_at_container"));
             return;
         }
         
@@ -39,26 +39,26 @@ public class LockCommand extends BaseEssentialsCommand {
         
         switch (result) {
             case SUCCESS:
-                player.sendMessage(i18n("essentials.lock.locked"));
+                messages.send(player, messages.key("essentials.lock.locked"));
                 break;
             case NOT_LOCKABLE:
-                player.sendMessage(i18n("essentials.lock.not_lockable"));
+                messages.send(player, messages.key("essentials.lock.not_lockable"));
                 break;
             case ALREADY_LOCKED:
-                player.sendMessage(i18n("essentials.lock.locked_by_other"));
+                messages.send(player, messages.key("essentials.lock.locked_by_other"));
                 break;
             case ALREADY_LOCKED_BY_YOU:
-                player.sendMessage(i18n("essentials.lock.already_yours"));
+                messages.send(player, messages.key("essentials.lock.already_yours"));
                 break;
             case DISABLED:
-                player.sendMessage(i18n("essentials.lock.disabled"));
+                messages.send(player, messages.key("essentials.lock.disabled"));
                 break;
         }
     }
     
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.lock.usage"));
-        sender.sendMessage(i18n("essentials.help.lock"));
+        messages.send(sender, messages.key("essentials.help.lock.usage"));
+        messages.send(sender, messages.key("essentials.help.lock"));
     }
 }

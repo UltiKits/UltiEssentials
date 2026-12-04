@@ -4,6 +4,7 @@ import com.ultikits.plugins.essentials.entity.ChestLockData;
 import com.ultikits.plugins.essentials.service.ChestLockService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
+import com.ultikits.ultitools.text.Arg;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -34,7 +35,7 @@ public class UnlockCommand extends BaseEssentialsCommand {
         Block target = player.getTargetBlockExact(5);
         
         if (target == null) {
-            player.sendMessage(i18n("essentials.lock.look_at_container"));
+            messages.send(player, messages.key("essentials.lock.look_at_container"));
             return;
         }
         
@@ -42,18 +43,18 @@ public class UnlockCommand extends BaseEssentialsCommand {
         
         switch (result) {
             case SUCCESS:
-                player.sendMessage(i18n("essentials.unlock.unlocked"));
+                messages.send(player, messages.key("essentials.unlock.unlocked"));
                 break;
             case NOT_LOCKED:
-                player.sendMessage(i18n("essentials.unlock.not_locked"));
+                messages.send(player, messages.key("essentials.unlock.not_locked"));
                 break;
             case NOT_OWNER:
-                player.sendMessage(i18n("essentials.unlock.not_owner"));
+                messages.send(player, messages.key("essentials.unlock.not_owner"));
                 break;
             case FAILED:
                 // The lock record could not be removed from storage, so the container is still
                 // locked. Reporting success here is the defect UltiKits/UltiEssentials#37 reports.
-                player.sendMessage(i18n("essentials.unlock.failed"));
+                messages.send(player, messages.key("essentials.unlock.failed"));
                 break;
         }
     }
@@ -63,7 +64,7 @@ public class UnlockCommand extends BaseEssentialsCommand {
         Block target = player.getTargetBlockExact(5);
         
         if (target == null) {
-            player.sendMessage(i18n("essentials.lock.look_at_container"));
+            messages.send(player, messages.key("essentials.lock.look_at_container"));
             return;
         }
         
@@ -75,21 +76,21 @@ public class UnlockCommand extends BaseEssentialsCommand {
         List<ChestLockData> locks = chestLockService.locksProtecting(target);
 
         if (locks.isEmpty()) {
-            player.sendMessage(i18n("essentials.unlock.info_not_locked"));
+            messages.send(player, messages.key("essentials.unlock.info_not_locked"));
         } else {
-            player.sendMessage(i18n("essentials.unlock.info_header"));
+            messages.send(player, messages.key("essentials.unlock.info_header"));
             for (ChestLockData lock : locks) {
-                player.sendMessage(i18n("essentials.unlock.info_owner") + lock.getOwnerName());
-                player.sendMessage(i18n("essentials.unlock.info_location") +
-                    lock.getWorld() + " (" + lock.getX() + ", " + lock.getY() + ", " + lock.getZ() + ")");
+                messages.send(player, messages.key("essentials.unlock.info_owner"), Arg.string("owner", lock.getOwnerName()));
+                messages.send(player, messages.key("essentials.unlock.info_location"), Arg.string("world", lock.getWorld()),
+                        Arg.number("x", lock.getX()), Arg.number("y", lock.getY()), Arg.number("z", lock.getZ()));
             }
         }
     }
     
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.unlock.usage"));
-        sender.sendMessage(i18n("essentials.help.unlock"));
-        sender.sendMessage(i18n("essentials.help.unlock.info"));
+        messages.send(sender, messages.key("essentials.help.unlock.usage"));
+        messages.send(sender, messages.key("essentials.help.unlock"));
+        messages.send(sender, messages.key("essentials.help.unlock.info"));
     }
 }

@@ -1,251 +1,170 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
+import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.ChestLockData;
 import com.ultikits.plugins.essentials.service.ChestLockService;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.Location;
-import org.bukkit.World;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import org.bukkit.Material;
 import org.bukkit.block.Block;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.Collections;
-import java.util.UUID;
+import java.util.List;
+import java.util.Locale;
 
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("Lock Commands Tests")
+@UltiToolsTest(value = UltiEssentials.class, config = @ConfigOverride(module = UltiEssentials.class,
+        entity = EssentialsConfig.class, key = "features.chestlock.enabled", value = "true"))
 class LockCommandsTest {
+    @Autowired private UltiEssentials module;
+    @Autowired private EssentialsConfig config;
+    @Autowired private ChestLockService locks;
+    @Autowired private LockCommand lockCommand;
+    @Autowired private UnlockCommand unlockCommand;
+    @Autowired private Messages messages;
 
-    private ChestLockService chestLockService;
-    private Player player;
-    private UUID playerUuid;
+    private TargetingPlayer owner;
+    private TargetingPlayer stranger;
+    private Block chest;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        chestLockService = mock(ChestLockService.class);
-        playerUuid = UUID.randomUUID();
-        player = EssentialsTestHelper.createMockPlayer("TestPlayer", playerUuid);
+    void join(ServerMock server) {
+        owner = join(server, "LockOwner");
+        stranger = join(server, "Stranger");
+        chest = owner.getWorld().getBlockAt(10, 75, 30);
+        chest.setType(Material.CHEST);
+        owner.target = chest;
+        stranger.target = chest;
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void cleanUp() {
+        config.setChestLockEnabled(true);
+        if (locks.getLock(chest.getLocation()) != null) {
+            assertThat(locks.unlockBlock(chest, owner)).isEqualTo(ChestLockService.UnlockResult.SUCCESS);
+        }
+        owner.disconnect();
+        stranger.disconnect();
     }
 
-    @Nested
-    @DisplayName("LockCommand")
-    class LockCommandTests {
+    @Test
+    void ownerCanLockAndUnlockAndInfoReadsTheStoredRecord() {
+        run(owner, "lock");
+        expect(owner, "essentials.lock.locked");
+        var row = locks.getLock(chest.getLocation());
+        assertThat(row.getOwnerUuid()).isEqualTo(owner.getUniqueId().toString());
+        assertThat(module.getDataOperator(ChestLockData.class).getById(row.getId())).isEqualTo(row);
+        run(owner, "lock");
+        expect(owner, "essentials.lock.already_yours");
 
-        private LockCommand command;
+        run(stranger, "unlock info");
+        expect(stranger, "essentials.unlock.info_header");
+        expect(stranger, "essentials.unlock.info_owner", Arg.string("owner", owner.getName()));
+        expect(stranger, "essentials.unlock.info_location", Arg.string("world", chest.getWorld().getName()),
+                Arg.number("x", 10), Arg.number("y", 75), Arg.number("z", 30));
 
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new LockCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "chestLockService", chestLockService);
-        }
-
-        @Test
-        @DisplayName("Should lock block - success")
-        void shouldLockBlockSuccess() {
-            Block block = mock(Block.class);
-            when(player.getTargetBlockExact(5)).thenReturn(block);
-            when(chestLockService.lockBlock(block, player)).thenReturn(ChestLockService.LockResult.SUCCESS);
-
-            command.lock(player);
-
-            verify(chestLockService).lockBlock(block, player);
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle no target block")
-        void shouldHandleNoTargetBlock() {
-            when(player.getTargetBlockExact(5)).thenReturn(null);
-
-            command.lock(player);
-
-            verify(chestLockService, never()).lockBlock(any(), any());
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle not lockable")
-        void shouldHandleNotLockable() {
-            Block block = mock(Block.class);
-            when(player.getTargetBlockExact(5)).thenReturn(block);
-            when(chestLockService.lockBlock(block, player)).thenReturn(ChestLockService.LockResult.NOT_LOCKABLE);
-
-            command.lock(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle already locked")
-        void shouldHandleAlreadyLocked() {
-            Block block = mock(Block.class);
-            when(player.getTargetBlockExact(5)).thenReturn(block);
-            when(chestLockService.lockBlock(block, player)).thenReturn(ChestLockService.LockResult.ALREADY_LOCKED);
-
-            command.lock(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle already locked by you")
-        void shouldHandleAlreadyLockedByYou() {
-            Block block = mock(Block.class);
-            when(player.getTargetBlockExact(5)).thenReturn(block);
-            when(chestLockService.lockBlock(block, player)).thenReturn(ChestLockService.LockResult.ALREADY_LOCKED_BY_YOU);
-
-            command.lock(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle disabled feature")
-        void shouldHandleDisabled() {
-            Block block = mock(Block.class);
-            when(player.getTargetBlockExact(5)).thenReturn(block);
-            when(chestLockService.lockBlock(block, player)).thenReturn(ChestLockService.LockResult.DISABLED);
-
-            command.lock(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("handleHelp should send usage messages")
-        void handleHelpShouldSendUsage() {
-            command.handleHelp(player);
-            verify(player, atLeast(1)).sendMessage(anyString());
-        }
+        run(owner, "unlock");
+        expect(owner, "essentials.unlock.unlocked");
+        assertThat(module.getDataOperator(ChestLockData.class).getById(row.getId())).isNull();
+        assertThat(locks.getLock(chest.getLocation())).isNull();
+        run(owner, "unlock");
+        expect(owner, "essentials.unlock.not_locked");
+        run(owner, "unlock info");
+        expect(owner, "essentials.unlock.info_not_locked");
     }
 
-    @Nested
-    @DisplayName("UnlockCommand")
-    class UnlockCommandTests {
+    @Test
+    void aStrangerCannotClaimOrUnlockAnOwnedChest() {
+        assertThat(locks.lockBlock(chest, owner)).isEqualTo(ChestLockService.LockResult.SUCCESS);
+        var row = locks.getLock(chest.getLocation());
 
-        private UnlockCommand command;
+        run(stranger, "lock");
+        expect(stranger, "essentials.lock.locked_by_other");
+        run(stranger, "unlock");
+        expect(stranger, "essentials.unlock.not_owner");
 
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new UnlockCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "chestLockService", chestLockService);
+        assertThat(locks.getLock(chest.getLocation())).isSameAs(row);
+        assertThat(module.getDataOperator(ChestLockData.class).getById(row.getId())).isEqualTo(row);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"lock", "unlock", "unlock info"})
+    void anEmptyRayCannotChangeAnyLock(String command) {
+        owner.target = null;
+
+        run(owner, command);
+
+        expect(owner, "essentials.lock.look_at_container");
+        assertThat(module.getDataOperator(ChestLockData.class).getAll()).isEmpty();
+    }
+
+    @Test
+    void nonContainersAndADisabledFeatureCannotBeLocked() {
+        Block stone = chest.getRelative(1, 0, 0);
+        stone.setType(Material.STONE);
+        owner.target = stone;
+        run(owner, "lock");
+        expect(owner, "essentials.lock.not_lockable");
+
+        owner.target = chest;
+        config.setChestLockEnabled(false);
+        run(owner, "lock");
+        expect(owner, "essentials.lock.disabled");
+        assertThat(module.getDataOperator(ChestLockData.class).getAll()).isEmpty();
+    }
+
+    @Test
+    void bothHelpViewsExplainTheirCommands() {
+        lockCommand.handleHelp(owner);
+        unlockCommand.handleHelp(owner);
+
+        for (String suffix : List.of("lock.usage", "lock", "unlock.usage", "unlock", "unlock.info")) {
+            expect(owner, "essentials.help." + suffix);
+        }
+        assertThat(owner.nextComponentMessage()).isNull();
+    }
+
+    private static TargetingPlayer join(ServerMock server, String name) {
+        var player = new TargetingPlayer(server, name);
+        server.addPlayer(player);
+        player.setLocale(Locale.ENGLISH);
+        player.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials.lock", true);
+        while (player.nextComponentMessage() != null) {
+        }
+        return player;
+    }
+
+    private void run(PlayerMock player, String command) {
+        assertThat(player.performCommand(command)).isTrue();
+    }
+
+    private void expect(PlayerMock player, String key, Arg... args) {
+        new MessageAssertions(messages).assertMessage(player, messages.key(key), args);
+    }
+
+    private static final class TargetingPlayer extends PlayerMock {
+        private Block target;
+
+        private TargetingPlayer(ServerMock server, String name) {
+            super(server, name);
         }
 
-        @Test
-        @DisplayName("Should unlock block - success")
-        void shouldUnlockBlockSuccess() {
-            Block block = mock(Block.class);
-            when(player.getTargetBlockExact(5)).thenReturn(block);
-            when(chestLockService.unlockBlock(block, player)).thenReturn(ChestLockService.UnlockResult.SUCCESS);
-
-            command.unlock(player);
-
-            verify(chestLockService).unlockBlock(block, player);
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle no target block")
-        void shouldHandleNoTargetBlock() {
-            when(player.getTargetBlockExact(5)).thenReturn(null);
-
-            command.unlock(player);
-
-            verify(chestLockService, never()).unlockBlock(any(), any());
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle not locked")
-        void shouldHandleNotLocked() {
-            Block block = mock(Block.class);
-            when(player.getTargetBlockExact(5)).thenReturn(block);
-            when(chestLockService.unlockBlock(block, player)).thenReturn(ChestLockService.UnlockResult.NOT_LOCKED);
-
-            command.unlock(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle not owner")
-        void shouldHandleNotOwner() {
-            Block block = mock(Block.class);
-            when(player.getTargetBlockExact(5)).thenReturn(block);
-            when(chestLockService.unlockBlock(block, player)).thenReturn(ChestLockService.UnlockResult.NOT_OWNER);
-
-            command.unlock(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should show lock info")
-        void shouldShowLockInfo() {
-            Block block = mock(Block.class);
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 100, 64, 200);
-            when(block.getLocation()).thenReturn(loc);
-            when(player.getTargetBlockExact(5)).thenReturn(block);
-
-            ChestLockData lockData = ChestLockData.builder()
-                    .uuid(UUID.randomUUID())
-                    .ownerName("Owner")
-                    .world("world")
-                    .x(100).y(64).z(200)
-                    .build();
-            // Container-scoped: asked about the unrecorded half of a partly-recorded double chest,
-            // the per-location read answered "not locked" about a container the interact check
-            // refuses to open.
-            when(chestLockService.locksProtecting(block))
-                    .thenReturn(Collections.singletonList(lockData));
-
-            command.info(player);
-
-            verify(player, atLeast(2)).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should show not locked for info")
-        void shouldShowNotLockedForInfo() {
-            Block block = mock(Block.class);
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 100, 64, 200);
-            when(block.getLocation()).thenReturn(loc);
-            when(player.getTargetBlockExact(5)).thenReturn(block);
-
-            when(chestLockService.locksProtecting(block)).thenReturn(Collections.emptyList());
-
-            command.info(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle no target for info")
-        void shouldHandleNoTargetForInfo() {
-            when(player.getTargetBlockExact(5)).thenReturn(null);
-
-            command.info(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("handleHelp should send usage messages")
-        void handleHelpShouldSendUsage() {
-            command.handleHelp(player);
-            verify(player, atLeast(2)).sendMessage(anyString());
+        @Override
+        public Block getTargetBlockExact(int maxDistance) {
+            assertThat(maxDistance).isEqualTo(5);
+            return target;
         }
     }
 }

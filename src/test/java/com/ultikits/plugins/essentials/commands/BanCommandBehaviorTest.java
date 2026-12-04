@@ -1,134 +1,104 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.service.BanService;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.Server;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
-/**
- * Tests the two decisions {@code BanCommandsTest} does not reach for {@link BanCommand}: the
- * player-existence rejection (every existing test stubs a target that exists), and the
- * {@code suggest} arg-count routing.
- *
- * @author wisdomme
- * @version 1.0.0
- */
-@DisplayName("BanCommand behaviour Tests")
+@UltiToolsTest(UltiEssentials.class)
 class BanCommandBehaviorTest {
-
+    @Autowired
     private BanCommand command;
-    private BanService banService;
-    private Player player;
 
-    @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        banService = mock(BanService.class);
-        command = new BanCommand();
-        EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-        EssentialsTestHelper.setField(command, "banService", banService);
-        EssentialsTestHelper.setField(command, "config", new com.ultikits.plugins.essentials.config.EssentialsConfig());
-        player = EssentialsTestHelper.createMockPlayer("TestPlayer", UUID.randomUUID());
-    }
+    @Autowired
+    private BanService bans;
 
-    @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
-    }
+    @Autowired
+    private Messages messages;
 
     @Test
-    @DisplayName("A name with no UUID and no play history is rejected without calling the ban service")
-    void nonexistentPlayerIsRejected() {
+    void nonexistentPlayerIsRejected(ServerMock server) {
+        PlayerMock sender = issuer(server);
         OfflinePlayer target = mock(OfflinePlayer.class);
-        when(target.getUniqueId()).thenReturn(null);
         when(target.hasPlayedBefore()).thenReturn(false);
-        Server server = Bukkit.getServer();
-        when(server.getOfflinePlayer(eq("Nobody"))).thenReturn(target);
+        int activeCount = bans.getActiveBans().size();
 
-        command.banWithReason(player, "Nobody", "reason");
+        ban(sender, target, "Nobody");
 
-        verify(player).sendMessage(contains("Nobody"));
-        verifyNoInteractions(banService);
+        new MessageAssertions(messages).assertMessage(sender, messages.key("essentials.ban.player_not_found"),
+                Arg.string("player", "Nobody"));
+        assertThat(bans.getActiveBans()).hasSize(activeCount);
     }
 
     @Test
-    @DisplayName("A UUID-less name that HAS played before is not rejected by the existence check")
-    void uuidLessButPreviouslyPlayedNameProceeds() {
-        UUID targetUuid = UUID.randomUUID();
+    void uuidLessButPreviouslyPlayedNameProceeds(ServerMock server) {
+        PlayerMock sender = issuer(server);
+        UUID targetId = UUID.randomUUID();
         OfflinePlayer target = mock(OfflinePlayer.class);
-        // getUniqueId() is null on first read (the existence check) -- a real quirk this test
-        // pins as its own decision, distinct from "never played" -- then non-null when banPlayer
-        // itself is invoked, matching what banWithReason actually passes downstream.
-        when(target.getUniqueId()).thenReturn(null, targetUuid);
+        when(target.getUniqueId()).thenReturn(null, targetId);
         when(target.hasPlayedBefore()).thenReturn(true);
         when(target.getName()).thenReturn("ReturningPlayer");
-        Server server = Bukkit.getServer();
-        when(server.getOfflinePlayer(eq("ReturningPlayer"))).thenReturn(target);
-        when(banService.banPlayer(any(), anyString(), anyString(), any(), anyString()))
-                .thenReturn(BanService.BanResult.SUCCESS);
 
-        command.banWithReason(player, "ReturningPlayer", "reason");
+        ban(sender, target, "ReturningPlayer");
 
-        verify(banService).banPlayer(eq(targetUuid), eq("ReturningPlayer"), eq("reason"),
-                any(), anyString());
+        assertStoredBan(sender, targetId, "ReturningPlayer");
     }
 
     @Test
-    @DisplayName("A target with no display name falls back to the typed player name in the ban call")
-    void nullTargetNameFallsBackToTypedName() {
-        UUID targetUuid = UUID.randomUUID();
+    void nullTargetNameFallsBackToTypedName(ServerMock server) {
+        PlayerMock sender = issuer(server);
+        UUID targetId = UUID.randomUUID();
         OfflinePlayer target = mock(OfflinePlayer.class);
-        when(target.getUniqueId()).thenReturn(targetUuid);
-        when(target.hasPlayedBefore()).thenReturn(true);
+        when(target.getUniqueId()).thenReturn(targetId);
         when(target.getName()).thenReturn(null);
-        Server server = Bukkit.getServer();
-        when(server.getOfflinePlayer(eq("TypedName"))).thenReturn(target);
-        when(banService.banPlayer(any(), anyString(), anyString(), any(), anyString()))
-                .thenReturn(BanService.BanResult.SUCCESS);
 
-        command.banWithReason(player, "TypedName", "reason");
+        ban(sender, target, "TypedName");
 
-        verify(banService).banPlayer(eq(targetUuid), eq("TypedName"), eq("reason"), any(), anyString());
+        assertStoredBan(sender, targetId, "TypedName");
     }
 
-    @Test
-    @DisplayName("suggest with one argument suggests online player names")
-    void suggestWithOneArgSuggestsOnlinePlayers() {
-        when(player.hasPermission("ultiessentials.ban")).thenReturn(true);
-        Player online = EssentialsTestHelper.createMockPlayer("Alice", UUID.randomUUID());
-        doReturn(java.util.Collections.singletonList(online))
-                .when(EssentialsTestHelper.getMockServer()).getOnlinePlayers();
-
-        List<String> result = command.onTabComplete(player, mock(org.bukkit.command.Command.class), "ban", new String[]{"A"});
-
-        assertThat(result).contains("Alice");
+    private void ban(PlayerMock sender, OfflinePlayer target, String name) {
+        try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
+            bukkit.when(() -> Bukkit.getOfflinePlayer(name)).thenReturn(target);
+            command.banWithReason(sender, name, "reason");
+        }
     }
 
-    @Test
-    @DisplayName("suggest with a non-1 argument count defers to the framework's own mapping-based completion")
-    void suggestWithOtherArgCountDefersToSuper() {
-        // Stub an online player so a regression that mis-routes empty args into
-        // suggestOnlinePlayers(...) would return a non-empty ["Alice"] list. The correct
-        // super.suggest(...) path (CommandTabCompletionDispatch.suggest) returns a fresh empty
-        // list unconditionally for a zero-length argument vector, regardless of who is online --
-        // so isEmpty() distinguishes "delegated to super" from "delegated to the wrong branch and
-        // happened to return something non-null", which a bare isNotNull() cannot.
-        Player online = EssentialsTestHelper.createMockPlayer("Alice", UUID.randomUUID());
-        doReturn(java.util.Collections.singletonList(online))
-                .when(EssentialsTestHelper.getMockServer()).getOnlinePlayers();
+    private void assertStoredBan(PlayerMock sender, UUID targetId, String name) {
+        assertThat(bans.getBanHistory(targetId)).singleElement().satisfies(ban -> {
+            assertThat(ban.getPlayerName()).isEqualTo(name);
+            assertThat(ban.getReason()).isEqualTo("reason");
+            assertThat(ban.getBannedBy()).isEqualTo(sender.getUniqueId().toString());
+            assertThat(ban.getBannedByName()).isEqualTo(sender.getName());
+            assertThat(ban.isActive()).isTrue();
+        });
+    }
 
-        List<String> result = command.onTabComplete(player, mock(org.bukkit.command.Command.class), "ban", new String[]{});
-
-        assertThat(result).isEmpty();
+    private PlayerMock issuer(ServerMock server) {
+        if (server.getWorlds().isEmpty()) {
+            server.addSimpleWorld("ban_behaviour");
+        }
+        PlayerMock player = server.addPlayer("Moderator");
+        player.setLocale(Locale.ENGLISH);
+        while (player.nextComponentMessage() != null) {
+        }
+        return player;
     }
 }

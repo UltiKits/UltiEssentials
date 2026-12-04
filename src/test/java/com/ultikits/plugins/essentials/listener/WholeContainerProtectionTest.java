@@ -1,11 +1,17 @@
 package com.ultikits.plugins.essentials.listener;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.ChestLockData;
 import com.ultikits.plugins.essentials.service.ChestLockService;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.interfaces.DataOperator;
-import com.ultikits.ultitools.interfaces.Query;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import org.bukkit.ExplosionResult;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -17,20 +23,19 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.*;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
@@ -46,13 +51,14 @@ import static org.mockito.Mockito.*;
  * unreplied P1 on {@code ChestLockListener.java:60}).
  * <p>
  * These tests wire a <strong>real</strong> {@link ChestLockService} to a <strong>real</strong>
- * {@link ChestLockListener}, because the defect lives in which lock lookup the listener chooses --
- * {@code ChestLockListenerTest} mocks the whole service, so it cannot see the choice at all.
+ * {@link ChestLockListener}, because the defect lives in which lock lookup the listener chooses.
  *
  * @author wisdomme
  * @version 1.0.0
  */
 @DisplayName("Whole-container protection: the unrecorded half of a double chest")
+@UltiToolsTest(value = UltiEssentials.class, config = @ConfigOverride(module = UltiEssentials.class,
+        entity = EssentialsConfig.class, key = "features.chestlock.enabled", value = "true"))
 class WholeContainerProtectionTest {
 
     /** The half that holds the lock record. */
@@ -62,72 +68,72 @@ class WholeContainerProtectionTest {
     private static final int Y = 64;
     private static final int Z = 20;
 
-    private ChestLockService service;
-    private ChestLockListener listener;
-    private EssentialsConfig config;
+    @Autowired private UltiEssentials module;
+    @Autowired private ChestLockService service;
+    @Autowired private EssentialsConfig config;
+    @Autowired private Messages messages;
+    private ServerMock server;
     private World world;
 
-    private Player owner;
-    private Player stranger;
+    private PlayerMock owner;
+    private PlayerMock stranger;
 
     private Block recordedHalf;
     private Block unrecordedHalf;
 
     /** The one inventory both halves open, and whose items a break of either half would drop. */
     private Inventory sharedInventory;
-    private List<ItemStack> sharedContents;
-
-    @SuppressWarnings("unchecked")
-    private final DataOperator<ChestLockData> lockOperator = mock(DataOperator.class);
-
-    @SuppressWarnings("unchecked")
-    private final Query<ChestLockData> storedLockQuery = mock(Query.class);
+    private DataOperator<ChestLockData> lockOperator;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-
-        config = new EssentialsConfig();
-
-        service = new ChestLockService();
-        EssentialsTestHelper.setField(service, "config", config);
-        EssentialsTestHelper.setField(service, "plugin", EssentialsTestHelper.getMockPlugin());
-        EssentialsTestHelper.setField(service, "lockOperator", lockOperator);
-
-        listener = new ChestLockListener();
-        EssentialsTestHelper.setField(listener, "plugin", EssentialsTestHelper.getMockPlugin());
-        EssentialsTestHelper.setField(listener, "config", config);
-        EssentialsTestHelper.setField(listener, "chestLockService", service);
-
-        reset(lockOperator, storedLockQuery);
-        // A store that reports nothing left after a delete, and a transaction that actually runs its
-        // action -- DataOperator#transaction is a default interface method, so an unstubbed mock
-        // returns null and silently never runs it. Mirrors ChestLockServiceDoubleChestTest.
-        lenient().when(lockOperator.transaction(
-                        org.mockito.ArgumentMatchers.<java.util.concurrent.Callable<Object>>any()))
-                .thenAnswer(inv -> ((java.util.concurrent.Callable<?>) inv.getArgument(0)).call());
-        lenient().when(lockOperator.query()).thenReturn(storedLockQuery);
-        lenient().when(storedLockQuery.where(anyString())).thenReturn(storedLockQuery);
-        lenient().when(storedLockQuery.and(anyString())).thenReturn(storedLockQuery);
-        lenient().when(storedLockQuery.eq(any())).thenReturn(storedLockQuery);
-        lenient().when(storedLockQuery.list()).thenReturn(new ArrayList<>());
-
-        world = EssentialsTestHelper.createMockWorld("world");
-        owner = EssentialsTestHelper.createMockPlayer("Alice", UUID.randomUUID());
-        stranger = EssentialsTestHelper.createMockPlayer("Bob", UUID.randomUUID());
-
-        sharedContents = Arrays.asList(mock(ItemStack.class), mock(ItemStack.class));
+    void setUp(ServerMock server) {
+        this.server = server;
+        lockOperator = module.getDataOperator(ChestLockData.class);
+        config.setChestLockEnabled(true);
+        config.setChestLockAdminBypass(true);
+        owner = server.addPlayer("Alice");
+        stranger = server.addPlayer("Bob");
+        stranger.setLocale(Locale.ENGLISH);
+        while (stranger.nextComponentMessage() != null) {
+        }
+        world = owner.getWorld();
         sharedInventory = mock(Inventory.class);
-        lenient().when(sharedInventory.getContents())
-                .thenReturn(sharedContents.toArray(new ItemStack[0]));
+        when(sharedInventory.getContents()).thenReturn(new ItemStack[] {
+                new ItemStack(Material.DIAMOND, 4), new ItemStack(Material.BOOK, 7)
+        });
 
         buildDoubleChest();
         seedLockOnRecordedHalfOnly();
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void tearDown() {
+        for (var row : lockOperator.getAll()) {
+            lockOperator.delById(row.getId());
+        }
+        service.init();
+        config.setChestLockEnabled(true);
+        config.setChestLockAdminBypass(true);
+        owner.disconnect();
+        stranger.disconnect();
+    }
+
+    @Test
+    void initializationLoadsBothStoredLocksAtTheirOwnCoordinates() {
+        var first = service.getLock(recordedHalf.getLocation());
+        Location secondLocation = new Location(world, RECORDED_X + 20, Y, Z + 20);
+        var second = ChestLockData.builder().uuid(UUID.randomUUID()).world(world.getName())
+                .x(secondLocation.getBlockX()).y(Y).z(secondLocation.getBlockZ())
+                .ownerUuid(stranger.getUniqueId().toString()).ownerName(stranger.getName()).build();
+        lockOperator.insert(second);
+        assertThat(service.isLocked(secondLocation)).isFalse();
+
+        service.init();
+
+        assertThat(service.isLocked(recordedHalf.getLocation())).isTrue();
+        assertThat(service.getLock(recordedHalf.getLocation())).isEqualTo(first);
+        assertThat(service.isLocked(secondLocation)).isTrue();
+        assertThat(service.getLock(secondLocation)).isEqualTo(lockOperator.getById(second.getId()));
     }
 
     /**
@@ -176,10 +182,10 @@ class WholeContainerProtectionTest {
      * One record, on one half. The other half is exactly as a legacy row or an interrupted second
      * insert leaves it: a block of a locked container with nothing stored against its own location.
      */
-    private void seedLockOnRecordedHalfOnly() throws Exception {
+    private void seedLockOnRecordedHalfOnly() {
         ChestLockData lock = ChestLockData.builder()
                 .uuid(UUID.randomUUID())
-                .world("world")
+                .world(world.getName())
                 .x(RECORDED_X)
                 .y(Y)
                 .z(Z)
@@ -187,12 +193,10 @@ class WholeContainerProtectionTest {
                 .ownerName(owner.getName())
                 .createdAt(System.currentTimeMillis())
                 .build();
-        cache().put(lock.getLocationKey(), lock);
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, ChestLockData> cache() throws Exception {
-        return (Map<String, ChestLockData>) EssentialsTestHelper.getField(service, "lockCache");
+        lockOperator.insert(lock);
+        service.init();
+        assertThat(service.getLock(recordedHalf.getLocation())).isNotNull();
+        assertThat(service.getLock(unrecordedHalf.getLocation())).isNull();
     }
 
     /**
@@ -207,7 +211,7 @@ class WholeContainerProtectionTest {
      */
     private BreakOutcome attemptBreak(Block target, Player breaker) {
         BlockBreakEvent event = new BlockBreakEvent(target, breaker);
-        listener.onBlockBreak(event);
+        server.getPluginManager().callEvent(event);
         if (event.isCancelled()) {
             return new BreakOutcome(true, Collections.<ItemStack>emptyList());
         }
@@ -256,7 +260,8 @@ class WholeContainerProtectionTest {
         void strangerIsToldWhoOwnsIt() {
             attemptBreak(unrecordedHalf, stranger);
 
-            verify(stranger, atLeastOnce()).sendMessage(contains("Alice"));
+            new MessageAssertions(messages).assertMessage(stranger, messages.key("essentials.lock.refusal_break"),
+                    Arg.string("owner", "Alice"));
         }
 
         @Test
@@ -276,13 +281,13 @@ class WholeContainerProtectionTest {
             assertThat(outcome.blockSurvived)
                     .as("widening the lookup must not lock an owner out of their own container")
                     .isFalse();
-            assertThat(outcome.droppedItems).isEqualTo(sharedContents);
+            assertThat(outcome.droppedItems).containsExactlyElementsOf(Arrays.asList(sharedInventory.getContents()));
         }
 
         @Test
         @DisplayName("an admin may still break another player's container, ungated by chestlock.admin-bypass")
         void adminMayStillBreakUnrecordedHalf() {
-            when(stranger.hasPermission("ultiessentials.lock.admin")).thenReturn(true);
+            stranger.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials.lock.admin", true);
             // Breaking deliberately does not consult this toggle; opening does. Turning it off here
             // pins that the two checks stayed independent through this fix, as FEATURES.md records.
             config.setChestLockAdminBypass(false);
@@ -311,10 +316,8 @@ class WholeContainerProtectionTest {
         @DisplayName("an explosion cannot destroy the unrecorded half either")
         void explosionSparesUnrecordedHalf() {
             List<Block> destroyed = new ArrayList<>(Collections.singletonList(unrecordedHalf));
-            EntityExplodeEvent event = mock(EntityExplodeEvent.class);
-            when(event.blockList()).thenReturn(destroyed);
-
-            listener.onEntityExplode(event);
+            server.getPluginManager().callEvent(new EntityExplodeEvent(stranger, stranger.getLocation(), destroyed,
+                    1, ExplosionResult.DESTROY));
 
             assertThat(destroyed)
                     .as("a TNT charge next to the unrecorded half must not do what a pickaxe may not")
@@ -329,14 +332,13 @@ class WholeContainerProtectionTest {
         @Test
         @DisplayName("a hopper cannot siphon a double chest -- its holder is a DoubleChest, not a Container")
         void hopperCannotDrainDoubleChest() {
-            InventoryMoveItemEvent event = mock(InventoryMoveItemEvent.class);
-            when(event.getSource()).thenReturn(sharedInventory);
-
-            listener.onInventoryMove(event);
+            var event = new InventoryMoveItemEvent(sharedInventory, new ItemStack(Material.DIAMOND),
+                    stranger.getInventory(), false);
+            server.getPluginManager().callEvent(event);
 
             // An `instanceof org.bukkit.block.Container` test on the holder skipped every double
             // chest, locked or not: DoubleChest is an InventoryHolder but not a block state.
-            verify(event).setCancelled(true);
+            assertThat(event.isCancelled()).isTrue();
         }
     }
 
@@ -352,36 +354,40 @@ class WholeContainerProtectionTest {
             // Letting this through created one container protected by two records with two owners --
             // and unlockBlock then removed both on the say-so of whichever one the caller owned.
             assertThat(result).isEqualTo(ChestLockService.LockResult.ALREADY_LOCKED);
-            verify(lockOperator, never()).insert(any(ChestLockData.class));
+            assertThat(lockOperator.getAll()).extracting(ChestLockData::getOwnerName).containsExactly("Alice");
         }
 
         @Test
         @DisplayName("a player owning only one half cannot unlock the container out from under the other owner")
-        void oneHalfOwnerCannotUnlockTheWholeContainer() throws Exception {
+        void oneHalfOwnerCannotUnlockTheWholeContainer() {
             ChestLockData strangersHalf = ChestLockData.builder()
                     .uuid(UUID.randomUUID())
-                    .world("world").x(UNRECORDED_X).y(Y).z(Z)
+                    .world(world.getName()).x(UNRECORDED_X).y(Y).z(Z)
                     .ownerUuid(stranger.getUniqueId().toString())
                     .ownerName(stranger.getName())
                     .createdAt(System.currentTimeMillis())
                     .build();
-            cache().put(strangersHalf.getLocationKey(), strangersHalf);
+            lockOperator.insert(strangersHalf);
+            service.init();
 
             ChestLockService.UnlockResult result = service.unlockBlock(unrecordedHalf, stranger);
 
             assertThat(result).isEqualTo(ChestLockService.UnlockResult.NOT_OWNER);
-            assertThat(cache()).containsKey(ChestLockData.createLocationKey("world", RECORDED_X, Y, Z));
+            assertThat(service.getLock(recordedHalf.getLocation())).isNotNull();
+            assertThat(lockOperator.getAll()).extracting(ChestLockData::getOwnerName)
+                    .containsExactlyInAnyOrder(owner.getName(), stranger.getName());
         }
 
         @Test
         @DisplayName("the owner unlocking from the unrecorded half still works, and takes the record with it")
-        void ownerCanUnlockFromUnrecordedHalf() throws Exception {
+        void ownerCanUnlockFromUnrecordedHalf() {
             ChestLockService.UnlockResult result = service.unlockBlock(unrecordedHalf, owner);
 
             // Keyed on the block, this answered NOT_LOCKED -- contradicting the interact check that
             // refuses to open that very block.
             assertThat(result).isEqualTo(ChestLockService.UnlockResult.SUCCESS);
-            assertThat(cache()).isEmpty();
+            assertThat(service.getLock(recordedHalf.getLocation())).isNull();
+            assertThat(lockOperator.getAll()).isEmpty();
         }
 
         @Test

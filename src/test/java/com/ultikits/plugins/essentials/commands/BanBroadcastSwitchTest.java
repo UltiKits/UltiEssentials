@@ -1,213 +1,138 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.service.BanService;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.OfflinePlayer;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Server;
-import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
+import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * {@code features.ban.broadcast-ban} and {@code features.ban.broadcast-unban} were declared in
- * {@code config/essentials.yml} and read by nothing: {@code /ban}, {@code /tempban} and
- * {@code /unban} broadcast unconditionally (UltiKits/UltiEssentials#27). Each case runs one command
- * with the switch at its declared default, {@code true}, and at {@code false}.
- * <p>
- * <b>The off branch is walked, not only the on branch.</b> On a successful ban the broadcast was
- * the issuer's only confirmation -- {@code BanCommand} and {@code TempBanCommand} send the issuer
- * nothing else -- so a switch that merely skipped the broadcast would have turned a ban into a
- * silent success. With the switch off the same two lines therefore go to the issuer alone.
- * {@code /unban} already confirms to the issuer before broadcasting, so its off branch only drops
- * the broadcast.
- * <p>
- * The two switches are independent: each case with one switch off keeps the other at its default
- * and checks that command still broadcasts.
- * <p>
- * 封禁/解禁广播开关：开启时向全服广播，关闭时只告知执行者。
- */
-@DisplayName("Ban and unban broadcast switches (UltiKits/UltiEssentials#27)")
+@UltiToolsTest(UltiEssentials.class)
 class BanBroadcastSwitchTest {
+    @Autowired
+    private BanService bans;
 
-    private BanService banService;
+    @Autowired
+    private Messages messages;
+
+    @Autowired
     private EssentialsConfig config;
-    private Player issuer;
-    private UUID issuerUuid;
-    private Server server;
+
+    private PlayerMock issuer;
+    private PlayerMock observer;
+    private UUID targetId;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        server = EssentialsTestHelper.getMockServer();
-        banService = mock(BanService.class);
-        config = new EssentialsConfig();
-        issuerUuid = UUID.randomUUID();
-        issuer = EssentialsTestHelper.createMockPlayer("Moderator", issuerUuid);
+    void setUp(ServerMock server) {
+        if (server.getWorlds().isEmpty()) {
+            server.addSimpleWorld("ban_broadcast");
+        }
+        bans.getActiveBans().forEach(ban -> bans.unbanPlayerByName(ban.getPlayerName()));
+        issuer = player(server, "Moderator", Locale.ENGLISH);
+        observer = player(server, "Witness", Locale.SIMPLIFIED_CHINESE);
+        targetId = server.getOfflinePlayer("Griefer").getUniqueId();
+        drain(issuer);
+        drain(observer);
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void restoreDefaults() {
+        config.setBanBroadcast(true);
+        config.setUnbanBroadcast(true);
+        issuer.disconnect();
+        observer.disconnect();
     }
 
-    private void stubExistingTarget(String name) {
-        OfflinePlayer target = mock(OfflinePlayer.class);
-        when(target.getUniqueId()).thenReturn(UUID.randomUUID());
-        when(target.hasPlayedBefore()).thenReturn(true);
-        when(target.getName()).thenReturn(name);
-        when(server.getOfflinePlayer(eq(name))).thenReturn(target);
+    @ParameterizedTest
+    @CsvSource({"false,true,true", "false,false,true", "false,true,false", "true,true,true", "true,false,true"})
+    void banBroadcastsOrRepliesPrivatelyWithoutChangingTheStoredBan(boolean temporary, boolean broadcastBan,
+                                                                   boolean broadcastUnban) {
+        config.setBanBroadcast(broadcastBan);
+        config.setUnbanBroadcast(broadcastUnban);
+        String command = temporary ? "tempban Griefer 1h griefing" : "eban Griefer griefing";
+
+        assertThat(issuer.performCommand(command)).isTrue();
+
+        assertThat(bans.getBanHistory(targetId)).filteredOn(ban -> ban.isActive()).singleElement()
+                .satisfies(ban -> {
+                    assertThat(ban.getPlayerName()).isEqualTo("Griefer");
+                    assertThat(ban.getBannedBy()).isEqualTo(issuer.getUniqueId().toString());
+                    assertThat(ban.getBannedByName()).isEqualTo("Moderator");
+                    assertThat(ban.getReason()).isEqualTo("griefing");
+                    assertThat(ban.isPermanent()).isEqualTo(!temporary);
+                    if (temporary) {
+                        assertThat(ban.getExpireTime() - ban.getBanTime()).isEqualTo(TimeUnit.HOURS.toMillis(1));
+                    }
+                });
+        assertBanLines(issuer, temporary, Component.text("1h"));
+        if (broadcastBan) {
+            assertBanLines(observer, temporary, Component.text("1小时"));
+        }
+        assertThat(issuer.nextComponentMessage()).isNull();
+        assertThat(observer.nextComponentMessage()).isNull();
     }
 
-    private <T extends BaseEssentialsCommand> T wire(T command) throws Exception {
-        EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-        EssentialsTestHelper.setField(command, "banService", banService);
-        EssentialsTestHelper.setField(command, "config", config);
-        return command;
+    @ParameterizedTest
+    @CsvSource({"true,true", "true,false", "false,true"})
+    void unbanAlwaysConfirmsToTheIssuerAndUsesItsOwnBroadcastSwitch(boolean broadcastBan, boolean broadcastUnban) {
+        config.setBanBroadcast(broadcastBan);
+        config.setUnbanBroadcast(broadcastUnban);
+        assertThat(bans.banPlayer(targetId, "Griefer", "test", null, "Console"))
+                .isEqualTo(BanService.BanResult.SUCCESS);
+
+        assertThat(issuer.performCommand("unban Griefer")).isTrue();
+
+        assertThat(bans.getBanHistory(targetId)).filteredOn(ban -> ban.isActive()).isEmpty();
+        var replies = new MessageAssertions(messages);
+        var player = Arg.string("player", "Griefer");
+        replies.assertMessage(issuer, messages.key("essentials.unban.success"), player);
+        if (broadcastUnban) {
+            replies.assertMessage(issuer, messages.key("essentials.unban.broadcast"), player);
+            replies.assertMessage(observer, messages.key("essentials.unban.broadcast"), player);
+        }
+        assertThat(issuer.nextComponentMessage()).isNull();
+        assertThat(observer.nextComponentMessage()).isNull();
     }
 
-    @Nested
-    @DisplayName("/ban")
-    class Ban {
-
-        private BanCommand command;
-
-        @BeforeEach
-        void setUp() throws Exception {
-            command = wire(new BanCommand());
-            stubExistingTarget("Griefer");
-            when(banService.banPlayer(any(), anyString(), anyString(), any(), anyString()))
-                    .thenReturn(BanService.BanResult.SUCCESS);
+    private void assertBanLines(PlayerMock recipient, boolean temporary, Component duration) {
+        var replies = new MessageAssertions(messages);
+        var player = Arg.string("player", "Griefer");
+        var operator = Arg.string("operator", "Moderator");
+        if (temporary) {
+            replies.assertMessage(recipient, messages.key("essentials.tempban.broadcast"), player, operator,
+                    Arg.component("duration", duration));
+        } else {
+            replies.assertMessage(recipient, messages.key("essentials.ban.broadcast"), player, operator);
         }
-
-        @Test
-        @DisplayName("broadcast-ban true (declared default): the ban and its reason are broadcast")
-        void broadcastsWhenSwitchIsOn() {
-            command.banWithReason(issuer, "Griefer", "griefing");
-
-            verify(server).broadcastMessage(contains("Griefer"));
-            verify(server).broadcastMessage(contains("griefing"));
-            verify(issuer, never()).sendMessage(contains("Griefer"));
-        }
-
-        @Test
-        @DisplayName("broadcast-ban false: nothing is broadcast, and the issuer alone is told the ban and its reason")
-        void tellsOnlyTheIssuerWhenSwitchIsOff() {
-            config.setBanBroadcast(false);
-
-            command.banWithReason(issuer, "Griefer", "griefing");
-
-            verify(server, never()).broadcastMessage(anyString());
-            verify(issuer).sendMessage(contains("Griefer"));
-            verify(issuer).sendMessage(contains("griefing"));
-            verify(banService).banPlayer(any(), eq("Griefer"), eq("griefing"), eq(issuerUuid), eq("Moderator"));
-        }
-
-        @Test
-        @DisplayName("broadcast-unban false does not silence a ban")
-        void unbanSwitchDoesNotAffectBan() {
-            config.setUnbanBroadcast(false);
-
-            command.banWithReason(issuer, "Griefer", "griefing");
-
-            verify(server).broadcastMessage(contains("Griefer"));
-        }
+        replies.assertMessage(recipient, messages.key("essentials.ban.reason"), Arg.string("reason", "griefing"));
     }
 
-    @Nested
-    @DisplayName("/tempban")
-    class TempBan {
-
-        private TempBanCommand command;
-
-        @BeforeEach
-        void setUp() throws Exception {
-            command = wire(new TempBanCommand());
-            stubExistingTarget("Griefer");
-            when(banService.banPlayer(any(), anyString(), anyString(), any(), anyString(), anyLong(), isNull()))
-                    .thenReturn(BanService.BanResult.SUCCESS);
-        }
-
-        @Test
-        @DisplayName("broadcast-ban true (declared default): the temporary ban and its reason are broadcast")
-        void broadcastsWhenSwitchIsOn() {
-            command.tempbanWithReason(issuer, "Griefer", "1d", "griefing");
-
-            verify(server).broadcastMessage(contains("Griefer"));
-            verify(server).broadcastMessage(contains("griefing"));
-            verify(issuer, never()).sendMessage(contains("Griefer"));
-        }
-
-        @Test
-        @DisplayName("broadcast-ban false: nothing is broadcast, and the issuer alone is told the temporary ban and its reason")
-        void tellsOnlyTheIssuerWhenSwitchIsOff() {
-            config.setBanBroadcast(false);
-
-            command.tempbanWithReason(issuer, "Griefer", "1d", "griefing");
-
-            verify(server, never()).broadcastMessage(anyString());
-            verify(issuer).sendMessage(contains("Griefer"));
-            verify(issuer).sendMessage(contains("griefing"));
-        }
+    private PlayerMock player(ServerMock server, String name, Locale locale) {
+        PlayerMock player = server.addPlayer(name);
+        player.setLocale(locale);
+        player.setOp(true);
+        player.addAttachment(server.getPluginManager().getPlugin("UltiTools"), Server.BROADCAST_CHANNEL_USERS, true);
+        return player;
     }
 
-    @Nested
-    @DisplayName("/unban")
-    class Unban {
-
-        private UnbanCommand command;
-
-        @BeforeEach
-        void setUp() throws Exception {
-            command = wire(new UnbanCommand());
-            when(banService.unbanPlayerByName("Griefer")).thenReturn(BanService.UnbanResult.REMOVED);
-            when(banService.isBannedInServerBanList("Griefer")).thenReturn(false);
-        }
-
-        @Test
-        @DisplayName("broadcast-unban true (declared default): the issuer is told and the unban is broadcast")
-        void broadcastsWhenSwitchIsOn() {
-            command.unban(issuer, "Griefer");
-
-            verify(issuer).sendMessage(contains("Griefer"));
-            verify(server).broadcastMessage(contains("Griefer"));
-        }
-
-        @Test
-        @DisplayName("broadcast-unban false: the issuer is still told, and nothing is broadcast")
-        void tellsOnlyTheIssuerWhenSwitchIsOff() {
-            config.setUnbanBroadcast(false);
-
-            command.unban(issuer, "Griefer");
-
-            verify(issuer).sendMessage(contains("Griefer"));
-            verify(server, never()).broadcastMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("broadcast-ban false does not silence an unban")
-        void banSwitchDoesNotAffectUnban() {
-            config.setBanBroadcast(false);
-
-            command.unban(issuer, "Griefer");
-
-            verify(server).broadcastMessage(contains("Griefer"));
+    private void drain(PlayerMock player) {
+        while (player.nextComponentMessage() != null) {
         }
     }
 }

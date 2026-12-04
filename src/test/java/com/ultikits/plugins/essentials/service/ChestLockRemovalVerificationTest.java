@@ -1,24 +1,23 @@
 package com.ultikits.plugins.essentials.service;
 
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.ChestLockData;
 import com.ultikits.plugins.essentials.service.ChestLockService.UnlockResult;
-import com.ultikits.plugins.essentials.utils.MockBukkitHelper;
 import com.ultikits.plugins.essentials.utils.SilentlyFailingStore;
-import com.ultikits.plugins.essentials.utils.TestHelper;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.block.BlockMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
@@ -41,7 +40,6 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -65,6 +63,7 @@ import static org.mockito.Mockito.when;
  */
 @DisplayName("Verified chest-lock removal (UltiKits/UltiEssentials#37)")
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
+@UltiToolsTest(UltiEssentials.class)
 class ChestLockRemovalVerificationTest {
 
     @TempDir
@@ -76,11 +75,12 @@ class ChestLockRemovalVerificationTest {
     private SilentlyFailingStore<ChestLockData> store;
     private ChestLockService lockService;
 
+    @Autowired
+    private Messages messages;
+
     @BeforeEach
-    void setUp() throws Exception {
-        MockBukkitHelper.clearForeignServer();
-        server = MockBukkit.mock();
-        TestHelper.mockUltiToolsInstance();
+    void setUp(ServerMock server) throws Exception {
+        this.server = server;
 
         world = server.addSimpleWorld("world");
         owner = server.addPlayer("LockOwner");
@@ -93,17 +93,12 @@ class ChestLockRemovalVerificationTest {
         // store directory (writeUndeletableLockAt) has to land BEFORE the operator's constructor
         // reads that directory, and the operator is constructed when init() asks for it.
         UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
         lenient().when(plugin.getDataOperator(ChestLockData.class)).thenAnswer(inv -> store());
 
         lockService = new ChestLockService();
         setField(lockService, "config", config);
         setField(lockService, "plugin", plugin);
-    }
-
-    @AfterEach
-    void tearDown() {
-        MockBukkitHelper.safeUnmock();
+        setField(lockService, "messages", messages);
     }
 
     @Nested
@@ -320,6 +315,7 @@ class ChestLockRemovalVerificationTest {
             ChestLockService rebooted = new ChestLockService();
             setField(rebooted, "config", getField(lockService, "config"));
             setField(rebooted, "plugin", getField(lockService, "plugin"));
+            setField(rebooted, "messages", messages);
             rebooted.init();
 
             assertThat(rebooted.isLocked(location))

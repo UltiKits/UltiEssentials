@@ -1,11 +1,15 @@
 package com.ultikits.plugins.essentials.listener;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.plugins.essentials.config.ConfigTextDefaults;
 import com.ultikits.plugins.essentials.config.TabBarConfig;
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.EventListener;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -23,6 +27,9 @@ public class TabBarListener implements Listener {
     @Autowired
     private TabBarConfig tabBarConfig;
 
+    @Autowired
+    private Messages messages;
+
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         if (!config.isTabBarEnabled()) {
@@ -39,22 +46,18 @@ public class TabBarListener implements Listener {
      * @param player the player to update
      */
     public void updateTabBar(Player player) {
-        String header = tabBarConfig.getHeader();
-        String footer = tabBarConfig.getFooter();
+        int online = Bukkit.getOnlinePlayers().size();
+        int max = Bukkit.getMaxPlayers();
+        Component header = render(player, "essentials.tabbar.default_header", tabBarConfig.getHeader(), online, max);
+        Component footer = render(player, "essentials.tabbar.default_footer", tabBarConfig.getFooter(), online, max);
 
-        // Replace variables
-        header = header
-                .replace("%online%", String.valueOf(Bukkit.getOnlinePlayers().size()))
-                .replace("%max%", String.valueOf(Bukkit.getMaxPlayers()));
+        player.sendPlayerListHeaderAndFooter(header, footer);
+    }
 
-        footer = footer
-                .replace("%online%", String.valueOf(Bukkit.getOnlinePlayers().size()))
-                .replace("%max%", String.valueOf(Bukkit.getMaxPlayers()));
-
-        // Color codes
-        header = ChatColor.translateAlternateColorCodes('&', header);
-        footer = ChatColor.translateAlternateColorCodes('&', footer);
-
-        player.setPlayerListHeaderFooter(header, footer);
+    private Component render(Player player, String key, String value, int online, int max) {
+        if (ConfigTextDefaults.builtIn(key, value)) {
+            return messages.render(messages.key(key), player, Arg.number("online", online), Arg.number("max", max));
+        }
+        return MessageText.legacy(value.replace("%online%", String.valueOf(online)).replace("%max%", String.valueOf(max)));
     }
 }

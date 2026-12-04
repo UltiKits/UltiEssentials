@@ -1,161 +1,120 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
+import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.service.ScoreboardService;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.Component;
+import org.bukkit.scoreboard.Criteria;
+import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.Scoreboard;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.UUID;
+import java.util.Locale;
 
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("ScoreboardCommand Tests")
+@UltiToolsTest(value = UltiEssentials.class, config = @ConfigOverride(module = UltiEssentials.class,
+        entity = EssentialsConfig.class, key = "features.scoreboard.auto-enable", value = "false"))
 class ScoreboardCommandTest {
-
-    private ScoreboardService scoreboardService;
-    private Player player;
+    @Autowired
+    private ScoreboardService scoreboards;
+    @Autowired
+    private ScoreboardCommand command;
+    @Autowired
+    private Messages messages;
+    private PlayerMock player;
+    private Scoreboard main;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        scoreboardService = mock(ScoreboardService.class);
-        player = EssentialsTestHelper.createMockPlayer("TestPlayer", UUID.randomUUID());
+    void setUp(ServerMock server) {
+        main = server.getScoreboardManager().getMainScoreboard();
+        player = server.addPlayer();
+        player.setOp(true);
+        player.setLocale(Locale.SIMPLIFIED_CHINESE);
+        while (player.nextComponentMessage() != null) { }
+        assertThat(player.getScoreboard()).isSameAs(main);
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
-    }
-
-    private ScoreboardCommand createCommand() throws Exception {
-        ScoreboardCommand command = new ScoreboardCommand();
-        EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-        EssentialsTestHelper.setField(command, "scoreboardService", scoreboardService);
-        return command;
+    void quit() {
+        player.disconnect();
     }
 
     @Test
-    @DisplayName("Should toggle scoreboard on")
-    void shouldToggleScoreboardOn() throws Exception {
-        ScoreboardCommand command = createCommand();
-        when(scoreboardService.toggleScoreboard(player)).thenReturn(true);
+    void togglesTheSidebarOnAndOff() {
+        dispatch("scoreboard", "enabled");
+        assertThat(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR)).isNotNull();
+        assertThat(scoreboards.isEnabled(player)).isTrue();
 
-        command.toggle(player);
-
-        verify(scoreboardService).toggleScoreboard(player);
-        verify(player).sendMessage(anyString());
+        dispatch("scoreboard", "disabled");
+        assertThat(player.getScoreboard()).isSameAs(main);
+        assertThat(scoreboards.isEnabled(player)).isFalse();
     }
 
     @Test
-    @DisplayName("Should toggle scoreboard off")
-    void shouldToggleScoreboardOff() throws Exception {
-        ScoreboardCommand command = createCommand();
-        when(scoreboardService.toggleScoreboard(player)).thenReturn(false);
+    void explicitEnableKeepsTheSameBoardWhenAlreadyOn() {
+        dispatch("scoreboard on", "enabled");
+        Scoreboard active = player.getScoreboard();
+        assertThat(active).isNotSameAs(main);
+        assertThat(active.getObjective(DisplaySlot.SIDEBAR)).isNotNull();
 
-        command.toggle(player);
-
-        verify(scoreboardService).toggleScoreboard(player);
-        verify(player).sendMessage(anyString());
+        dispatch("scoreboard on", "already_enabled");
+        assertThat(player.getScoreboard()).isSameAs(active);
+        assertThat(scoreboards.isEnabled(player)).isTrue();
     }
 
     @Test
-    @DisplayName("Should enable scoreboard")
-    void shouldEnableScoreboard() throws Exception {
-        ScoreboardCommand command = createCommand();
-        when(scoreboardService.isEnabled(player)).thenReturn(false);
+    void explicitDisableRemembersTheChoiceEvenWhenAlreadyOff() {
+        dispatch("scoreboard off", "already_disabled");
+        assertThat(scoreboards.hasDeclined(player)).isTrue();
+        assertThat(player.getScoreboard()).isSameAs(main);
 
-        command.enable(player);
+        dispatch("scoreboard on", "enabled");
+        assertThat(scoreboards.hasDeclined(player)).isFalse();
+        dispatch("scoreboard off", "disabled");
+        assertThat(scoreboards.hasDeclined(player)).isTrue();
+        assertThat(player.getScoreboard()).isSameAs(main);
+    }
 
-        verify(scoreboardService).acceptScoreboard(player);
-        verify(player).sendMessage(anyString());
+    @ParameterizedTest
+    @ValueSource(strings = {"scoreboard on", "scoreboard"})
+    void anotherPluginsSidebarRemainsAndTheReplyExplainsTheWait(String commandLine, ServerMock server) {
+        Scoreboard occupied = server.getScoreboardManager().getNewScoreboard();
+        occupied.registerNewObjective("external", Criteria.DUMMY, Component.text("External"))
+                .setDisplaySlot(DisplaySlot.SIDEBAR);
+        player.setScoreboard(occupied);
+
+        dispatch(commandLine, "enabled_occupied");
+        assertThat(scoreboards.isEnabled(player)).isTrue();
+        assertThat(player.getScoreboard()).isSameAs(occupied);
+        dispatch("scoreboard on", "enabled_occupied");
+        assertThat(player.getScoreboard()).isSameAs(occupied);
     }
 
     @Test
-    @DisplayName("Should send message when already enabled")
-    void shouldSendMessageWhenAlreadyEnabled() throws Exception {
-        ScoreboardCommand command = createCommand();
-        when(scoreboardService.isEnabled(player)).thenReturn(true);
-
-        command.enable(player);
-
-        verify(scoreboardService, never()).enableScoreboard(player);
-        verify(player).sendMessage(anyString());
-    }
-
-    @Test
-    @DisplayName("Should disable scoreboard")
-    void shouldDisableScoreboard() throws Exception {
-        ScoreboardCommand command = createCommand();
-        when(scoreboardService.isEnabled(player)).thenReturn(true);
-
-        command.disable(player);
-
-        // Turning it off is recorded as the player's choice for the session (#45).
-        verify(scoreboardService).declineScoreboard(player);
-        verify(player).sendMessage(anyString());
-    }
-
-    @Test
-    @DisplayName("Should send message when already disabled")
-    void shouldSendMessageWhenAlreadyDisabled() throws Exception {
-        ScoreboardCommand command = createCommand();
-        when(scoreboardService.isEnabled(player)).thenReturn(false);
-
-        command.disable(player);
-
-        verify(scoreboardService, never()).disableScoreboard(player);
-        verify(player).sendMessage(anyString());
-    }
-
-    @Test
-    @DisplayName("/scoreboard on says the slot is taken when another scoreboard keeps it (#40)")
-    void enableReportsATakenSlot() throws Exception {
-        ScoreboardCommand command = createCommand();
-        when(scoreboardService.isEnabled(player)).thenReturn(false);
-        when(scoreboardService.isSlotTakenByAnother(player)).thenReturn(true);
-
-        command.enable(player);
-
-        verify(scoreboardService).acceptScoreboard(player);
-        verify(player).sendMessage(com.ultikits.plugins.essentials.i18n.CatalogueText.text("zh", "essentials.scoreboard.enabled_occupied"));
-        verify(player, never()).sendMessage(com.ultikits.plugins.essentials.i18n.CatalogueText.text("zh", "essentials.scoreboard.enabled"));
-    }
-
-    @Test
-    @DisplayName("/scoreboard on for a sidebar that is on but waiting for the slot says the slot is taken, not that it is already on (#40)")
-    void enableWhileWaitingReportsATakenSlot() throws Exception {
-        ScoreboardCommand command = createCommand();
-        when(scoreboardService.isEnabled(player)).thenReturn(true);
-        when(scoreboardService.isSlotTakenByAnother(player)).thenReturn(true);
-
-        command.enable(player);
-
-        verify(scoreboardService, never()).enableScoreboard(player);
-        verify(player).sendMessage(com.ultikits.plugins.essentials.i18n.CatalogueText.text("zh", "essentials.scoreboard.enabled_occupied"));
-        verify(player, never()).sendMessage(com.ultikits.plugins.essentials.i18n.CatalogueText.text("zh", "essentials.scoreboard.already_enabled"));
-    }
-
-    @Test
-    @DisplayName("/scoreboard (toggle) says the slot is taken when it turned the sidebar on but another scoreboard keeps it (#40)")
-    void toggleReportsATakenSlot() throws Exception {
-        ScoreboardCommand command = createCommand();
-        when(scoreboardService.toggleScoreboard(player)).thenReturn(true);
-        when(scoreboardService.isSlotTakenByAnother(player)).thenReturn(true);
-
-        command.toggle(player);
-
-        verify(player).sendMessage(com.ultikits.plugins.essentials.i18n.CatalogueText.text("zh", "essentials.scoreboard.enabled_occupied"));
-        verify(player, never()).sendMessage(com.ultikits.plugins.essentials.i18n.CatalogueText.text("zh", "essentials.scoreboard.enabled"));
-    }
-
-    @Test
-    @DisplayName("handleHelp should send usage messages")
-    void handleHelpShouldSendUsage() throws Exception {
-        ScoreboardCommand command = createCommand();
-
+    void helpSendsUsageAndExplanation() {
         command.handleHelp(player);
 
-        verify(player, atLeast(1)).sendMessage(anyString());
+        var assertions = new MessageAssertions(messages);
+        assertions.assertMessage(player, messages.key("essentials.help.scoreboard.usage"));
+        assertions.assertMessage(player, messages.key("essentials.help.scoreboard"));
+        assertThat(player.nextComponentMessage()).isNull();
+    }
+
+    private void dispatch(String commandLine, String message) {
+        assertThat(player.performCommand(commandLine)).isTrue();
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.scoreboard." + message));
+        assertThat(player.nextComponentMessage()).isNull();
     }
 }

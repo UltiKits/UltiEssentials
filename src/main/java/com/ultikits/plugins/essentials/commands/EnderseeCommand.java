@@ -1,7 +1,9 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.annotations.command.*;
+import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -19,23 +21,28 @@ public class EnderseeCommand extends BaseEssentialsCommand {
     }
 
     @CmdMapping(format = "<player>")
-    public void endersee(@CmdSender Player sender, @CmdParam("player") Player target) {
+    public void enderseeByName(@CmdSender Player sender, @CmdParam("player") String name) {
+        endersee(sender, Bukkit.getPlayer(name));
+    }
+
+    public void endersee(Player sender, Player target) {
         if (!config.isInvseeEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         if (target == null) {
-            sender.sendMessage(i18n("essentials.error.player_not_found_or_offline"));
+            messages.send(sender, messages.key("essentials.error.player_not_found_or_offline"));
             return;
         }
 
+        // UiService 7.1.0 cannot bind an existing inventory; both players must edit the same live ender chest.
         sender.openInventory(target.getEnderChest());
-        sender.sendMessage(String.format(i18n("essentials.endersee.viewing"), target.getName()));
+        messages.send(sender, messages.key("essentials.endersee.viewing"), Arg.string("player", target.getName()));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.endersee"));
+        messages.send(sender, messages.key("essentials.help.endersee"));
     }
 }

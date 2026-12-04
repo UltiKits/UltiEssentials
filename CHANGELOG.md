@@ -5,6 +5,27 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Compatibility
+
+- Migrates to UltiTools-API 7.1.0. If installed, PlaceholderAPI must be 2.12.3 or newer. Copy custom entries from the old `lang/` files to `messages/<locale>.yml` using the [migration reference](docs/migration-6x-to-7x.md); they are not imported automatically. Shipped interface text is resolved when displayed, without rewriting the administrator's layout configuration.
+- The built-in `say` schedule uses `fallback-language` without changing the saved list. Older lists containing the `broadcast` example still run as written; replace `broadcast` with `say` manually if your server does not provide it.
+- The framework now treats a double-quoted multi-word value as one command argument. For example, `/ban <player> "griefing twice"` stores `griefing twice` as the reason.
+- 框架现在将双引号内含空格的内容视为一个命令参数。例如，`/ban <player> "griefing twice"` 保存的原因是 `griefing twice`。
+- UltiTools-API 7.1.0 queues `/upm uninstall` until the next restart. UltiEssentials stays active while the uninstall is pending and still cleans up its tasks, sidebar, name prefixes and vanish state at shutdown.
+- `/invsee` and `/endersee` deliberately keep their native Paper inventory windows. The public UltiTools UI in 7.1.0 cannot bind an existing player inventory; keeping the native windows lets the target and administrator see each other's edits immediately.
+- `/invsee` 和 `/endersee` 有意保留 Paper 原生背包窗口。UltiTools 7.1.0 的公开界面 API 无法绑定玩家现有背包；保留原生窗口可以让目标玩家和管理员立即看到对方的改动。
+
+### Fixed
+
+- Fixed a 6.x item duplication bug: `/armorsee` now shows equipment in a read-only 9-slot window. The helmet-to-boots order, off-hand slot, permission and self-inspection are unchanged. `/invsee` and `/endersee` still edit the target's live inventories.
+- 修复 6.x 的物品复制缺陷：`/armorsee` 的 9 格装备窗口现在只读。装备顺序、副手位置、权限及查看自己的行为不变。`/invsee` 和 `/endersee` 仍可编辑目标的实际背包。
+- Fixed a 6.x item loss bug: with `features.deathpunish.item.keep-other: true`, items not selected to drop and whitelisted items stay with the player on respawn. Each eligible stack still gets its own roll. `keep-other: false` is unchanged.
+- 修复 6.x 的物品丢失缺陷：`features.deathpunish.item.keep-other: true` 时，未选中掉落的物品及白名单物品会随玩家重生。每个符合条件的堆叠仍单独抽取。`keep-other: false` 的行为不变。
+- Fixed a 6.x lock loss bug: a chest stays locked when another plugin cancels its break. On a confirmed break, only the broken block's lock is removed, including when that block was one half of a double chest.
+- 修复 6.x 的箱锁丢失缺陷：其他插件取消破坏后，箱锁仍保留。确认破坏后只删除被破坏方块的锁，双箱也只删被破坏的那一半。
+
 ## [2.0.0] - 2026-10-21
 
 ### Changed

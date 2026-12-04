@@ -1,7 +1,9 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.annotations.command.*;
+import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -19,28 +21,33 @@ public class InvseeCommand extends BaseEssentialsCommand {
     }
 
     @CmdMapping(format = "<player>")
-    public void invsee(@CmdSender Player sender, @CmdParam("player") Player target) {
+    public void invseeByName(@CmdSender Player sender, @CmdParam("player") String name) {
+        invsee(sender, Bukkit.getPlayer(name));
+    }
+
+    public void invsee(Player sender, Player target) {
         if (!config.isInvseeEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         if (target == null) {
-            sender.sendMessage(i18n("essentials.error.player_not_found_or_offline"));
+            messages.send(sender, messages.key("essentials.error.player_not_found_or_offline"));
             return;
         }
 
         if (target.equals(sender)) {
-            sender.sendMessage(i18n("essentials.invsee.self"));
+            messages.send(sender, messages.key("essentials.invsee.self"));
             return;
         }
 
+        // UiService 7.1.0 cannot bind an existing inventory; both players must edit the same live inventory.
         sender.openInventory(target.getInventory());
-        sender.sendMessage(String.format(i18n("essentials.invsee.viewing"), target.getName()));
+        messages.send(sender, messages.key("essentials.invsee.viewing"), Arg.string("player", target.getName()));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.invsee"));
+        messages.send(sender, messages.key("essentials.help.invsee"));
     }
 }

@@ -33,7 +33,7 @@ public class ScoreboardCommand extends BaseEssentialsCommand {
         if (enabled) {
             sendEnabledReply(player);
         } else {
-            player.sendMessage(i18n("essentials.scoreboard.disabled"));
+            messages.send(player, messages.key("essentials.scoreboard.disabled"));
         }
     }
     
@@ -43,9 +43,9 @@ public class ScoreboardCommand extends BaseEssentialsCommand {
             // On, but another scoreboard keeps the slot: say so rather than "already enabled",
             // which would not explain why no sidebar is on screen (UltiKits/UltiEssentials#40).
             if (scoreboardService.isSlotTakenByAnother(player)) {
-                player.sendMessage(i18n("essentials.scoreboard.enabled_occupied"));
+                messages.send(player, messages.key("essentials.scoreboard.enabled_occupied"));
             } else {
-                player.sendMessage(i18n("essentials.scoreboard.already_enabled"));
+                messages.send(player, messages.key("essentials.scoreboard.already_enabled"));
             }
             return;
         }
@@ -60,9 +60,9 @@ public class ScoreboardCommand extends BaseEssentialsCommand {
      */
     private void sendEnabledReply(Player player) {
         if (scoreboardService.isSlotTakenByAnother(player)) {
-            player.sendMessage(i18n("essentials.scoreboard.enabled_occupied"));
+            messages.send(player, messages.key("essentials.scoreboard.enabled_occupied"));
         } else {
-            player.sendMessage(i18n("essentials.scoreboard.enabled"));
+            messages.send(player, messages.key("essentials.scoreboard.enabled"));
         }
     }
     
@@ -72,17 +72,17 @@ public class ScoreboardCommand extends BaseEssentialsCommand {
             // Still recorded: right after joining, the sidebar is off only until the delayed
             // auto-enable runs, and this choice must outlast it (UltiKits/UltiEssentials#45).
             scoreboardService.declineScoreboard(player);
-            player.sendMessage(i18n("essentials.scoreboard.already_disabled"));
+            messages.send(player, messages.key("essentials.scoreboard.already_disabled"));
             return;
         }
         
         scoreboardService.declineScoreboard(player);
-        player.sendMessage(i18n("essentials.scoreboard.disabled"));
+        messages.send(player, messages.key("essentials.scoreboard.disabled"));
     }
     
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.scoreboard.usage"));
-        sender.sendMessage(i18n("essentials.help.scoreboard"));
+        messages.send(sender, messages.key("essentials.help.scoreboard.usage"));
+        messages.send(sender, messages.key("essentials.help.scoreboard"));
     }
 }

@@ -281,9 +281,8 @@ backed by `BanService` and the persisted `BanData` entity — see `## Data Persi
 vanilla ban list — a name unbanned by this plugin's commands may still be banned by a separate
 vanilla `/ban`, and `UnbanCommand`/`BanService#isBannedInServerBanList` exist specifically to
 report that distinction rather than a false "not banned anywhere".
-The three name-ban commands use UltiTools-API 6.4.0 completion providers. If there are no
-candidates for a non-player request, the framework still returns `null` and Bukkit may
-fall back to its default online-name list; this module does not override that contract.
+The three name-ban commands use UltiTools-API 7.1.0 completion providers. If there are no
+matching candidates, no suggestions are shown to players or the server console.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|

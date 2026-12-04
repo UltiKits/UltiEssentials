@@ -11,6 +11,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Migrates to UltiTools-API 7.1.0. If installed, PlaceholderAPI must be 2.12.3 or newer. Copy custom entries from the old `lang/` files to `messages/<locale>.yml` using the [migration reference](docs/migration-6x-to-7x.md); they are not imported automatically. Shipped interface text is resolved when displayed, without rewriting the administrator's layout configuration.
 - The built-in `say` schedule uses `fallback-language` without changing the saved list. Older lists containing the `broadcast` example still run as written; replace `broadcast` with `say` manually if your server does not provide it.
+- Empty completion results no longer fall back to online player names. `/unban` suggests only matching active bans, including at the console.
+- 补全无候选时不再回退到在线玩家名。`/unban` 只建议匹配的有效封禁，控制台也是如此。
+- If the sender can run a command but lacks permission for a branch, the framework may show an unknown-command reply and help instead of naming the missing permission. The action is still refused ([UltiKits/UltiTools-Reborn#1216](https://github.com/UltiKits/UltiTools-Reborn/issues/1216)).
+- 有命令权限但缺少分支权限时，框架可能显示未知命令及帮助，而不指出缺少哪项权限。操作仍会被拒绝（[UltiKits/UltiTools-Reborn#1216](https://github.com/UltiKits/UltiTools-Reborn/issues/1216)）。
+- The server console gets Paper's `Unknown or incomplete command. See below for error` for player-only commands, instead of the old in-game-only reply. These commands still cannot run from the console.
+- 控制台运行仅限玩家的命令时，Paper 会返回 `Unknown or incomplete command. See below for error`，不再提示只能在游戏中使用。这些命令仍不能在控制台执行。
 - The framework now treats a double-quoted multi-word value as one command argument. For example, `/ban <player> "griefing twice"` stores `griefing twice` as the reason.
 - 框架现在将双引号内含空格的内容视为一个命令参数。例如，`/ban <player> "griefing twice"` 保存的原因是 `griefing twice`。
 - UltiTools-API 7.1.0 queues `/upm uninstall` until the next restart. UltiEssentials stays active while the uninstall is pending and still cleans up its tasks, sidebar, name prefixes and vanish state at shutdown.
@@ -19,6 +25,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Disconnecting during a `/home` or `/warp` countdown cancels the pending teleport. After reconnecting, players can start a new teleport without restarting the server.
+- 在 `/home` 或 `/warp` 倒计时中下线会取消待处理的传送。玩家重连后可直接重新传送，无需重启服务器。
 - Fixed a 6.x item duplication bug: `/armorsee` now shows equipment in a read-only 9-slot window. The helmet-to-boots order, off-hand slot, permission and self-inspection are unchanged. `/invsee` and `/endersee` still edit the target's live inventories.
 - 修复 6.x 的物品复制缺陷：`/armorsee` 的 9 格装备窗口现在只读。装备顺序、副手位置、权限及查看自己的行为不变。`/invsee` 和 `/endersee` 仍可编辑目标的实际背包。
 - Fixed a 6.x item loss bug: with `features.deathpunish.item.keep-other: true`, items not selected to drop and whitelisted items stay with the player on respawn. Each eligible stack still gets its own roll. `keep-other: false` is unchanged.

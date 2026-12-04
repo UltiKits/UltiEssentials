@@ -22,6 +22,10 @@ without `ultiessentials.fly.other`), UltiTools-API 7.1.0 may report an unknown c
 instead of naming the missing permission; the operation is still refused. See
 [UltiKits/UltiTools-Reborn#1216](https://github.com/UltiKits/UltiTools-Reborn/issues/1216).
 
+Player-only commands such as `/recall` and `/armorsee` are still unavailable from the server
+console. Paper now replies `Unknown or incomplete command. See below for error` instead of the
+6.x reply explaining the command can only be used in-game.
+
 `/upm uninstall UltiEssentials` now queues the uninstall for the next server restart. The module
 keeps running until shutdown. Use `/upm pending` to inspect the queue or `/upm revoke UltiEssentials`
 to keep the module installed before the restart.

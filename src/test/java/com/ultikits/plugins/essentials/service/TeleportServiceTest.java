@@ -136,15 +136,31 @@ class TeleportServiceTest {
     }
 
     @Test
-    void theNextTickClearsThePendingTeleportForAnOfflinePlayer() {
+    void disconnectingReleasesTheWarmupEvenWhenPaperRetiresTheTask(ServerMock server) {
         List<Location> completed = new ArrayList<>();
-        service.teleport(player, destination, 1, false, recipient -> completed.add(recipient.getLocation()), null);
+        var existingTasks = server.getScheduler().getPendingTasks();
+        assertThat(service.teleport(player, destination, 1, true,
+                recipient -> completed.add(recipient.getLocation()), null)).isEqualTo(TeleportResult.WARMUP_STARTED);
+        assertThat(isPending()).isTrue();
+        var warmupTasks = server.getScheduler().getPendingTasks().stream()
+                .filter(task -> !existingTasks.contains(task))
+                .toList();
+        assertThat(warmupTasks).hasSize(1);
+
         assertThat(player.disconnect()).isTrue();
+        warmupTasks.getFirst().cancel();
 
         time.advanceTicks(21);
 
         assertThat(completed).isEmpty();
         assertThat(player.getLocation()).isEqualTo(start);
+        assertThat(player.reconnect()).isTrue();
+        assertThat(service.teleport(player, destination, 1, true,
+                recipient -> completed.add(recipient.getLocation()), null)).isEqualTo(TeleportResult.WARMUP_STARTED);
+        time.advanceTicks(21);
+
+        assertThat(player.getLocation()).isEqualTo(destination);
+        assertThat(completed).containsExactly(destination);
         assertThat(isPending()).isFalse();
     }
 

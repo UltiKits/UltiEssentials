@@ -1,15 +1,15 @@
 package com.ultikits.plugins.essentials.service;
 
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.HomeData;
 import com.ultikits.plugins.essentials.service.HomeService.DeleteResult;
 import com.ultikits.plugins.essentials.entity.WarpData;
 import com.ultikits.plugins.essentials.service.HomeService.SetHomeResult;
-import com.ultikits.plugins.essentials.utils.MockBukkitHelper;
 import com.ultikits.plugins.essentials.utils.SilentlyFailingStore;
-import com.ultikits.plugins.essentials.utils.TestHelper;
-import org.junit.jupiter.api.AfterEach;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
@@ -28,8 +27,6 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 
 /**
  * {@code /delhome} and {@code /delwarp} may report a deletion only once the record is actually gone
@@ -51,28 +48,20 @@ import static org.mockito.Mockito.mock;
  */
 @DisplayName("Verified home/warp deletion (UltiKits/UltiEssentials#34)")
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
+@UltiToolsTest(UltiEssentials.class)
 class HomeWarpDeletionVerificationTest {
 
     @TempDir
     Path tempDir;
 
-    private EssentialsConfig config;
+    @Autowired
+    private Messages messages;
+    private final EssentialsConfig config = new EssentialsConfig();
     private ServerMock server;
 
     @BeforeEach
-    void setUp() {
-        MockBukkitHelper.clearForeignServer();
-        server = MockBukkit.mock();
-        TestHelper.mockUltiToolsInstance();
-
-        config = mock(EssentialsConfig.class);
-        lenient().when(config.isHomeEnabled()).thenReturn(true);
-        lenient().when(config.isWarpEnabled()).thenReturn(true);
-    }
-
-    @AfterEach
-    void tearDown() {
-        MockBukkitHelper.safeUnmock();
+    void setUp(ServerMock server) {
+        this.server = server;
     }
 
     @Nested
@@ -279,7 +268,7 @@ class HomeWarpDeletionVerificationTest {
     private HomeService homeService(SilentlyFailingStore<HomeData> store) throws Exception {
         HomeService service = new HomeService();
         setField(HomeService.class, service, "config", config);
-        setField(HomeService.class, service, "plugin", CatalogueText.plugin("zh"));
+        setField(HomeService.class, service, "messages", messages);
         setField(HomeService.class, service, "homeOperator", store);
         return service;
     }
@@ -287,7 +276,7 @@ class HomeWarpDeletionVerificationTest {
     private WarpService warpService(SilentlyFailingStore<WarpData> store) throws Exception {
         WarpService service = new WarpService();
         setField(WarpService.class, service, "config", config);
-        setField(WarpService.class, service, "plugin", CatalogueText.plugin("zh"));
+        setField(WarpService.class, service, "messages", messages);
         setField(WarpService.class, service, "warpOperator", store);
         return service;
     }

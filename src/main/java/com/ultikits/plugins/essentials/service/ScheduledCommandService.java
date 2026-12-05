@@ -1,15 +1,19 @@
 package com.ultikits.plugins.essentials.service;
 
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.plugins.essentials.config.ConfigTextDefaults;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.Ticks;
 import com.ultikits.ultitools.annotations.PostConstruct;
 import com.ultikits.ultitools.annotations.Service;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Bukkit;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,12 +36,15 @@ public class ScheduledCommandService {
     @Autowired
     private UltiToolsPlugin plugin;
 
-    private Plugin bukkitPlugin;
-    private final List<BukkitTask> tasks = new ArrayList<>();
+    @Autowired
+    private Messages messages;
+
+    @Autowired
+    private Scheduler scheduler;
+    private final List<TaskHandle> tasks = new ArrayList<>();
 
     @PostConstruct
     public void init() {
-        this.bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
         startTasks();
     }
 
@@ -49,10 +56,11 @@ public class ScheduledCommandService {
             return;
         }
 
-        for (String entry : config.getScheduledCommands()) {
+        for (String entry : ConfigTextDefaults.commands(messages, "essentials.scheduled-commands.default_commands",
+                config.getScheduledCommands())) {
             int colonIndex = entry.indexOf(':');
             if (colonIndex <= 0) {
-                log.warn(plugin.i18n("essentials.log.scheduled_missing_interval"), entry);
+                log.warn(MessageText.fallback(messages, "essentials.log.scheduled_missing_interval", Arg.string("entry", String.valueOf(entry))));
                 continue;
             }
 
@@ -60,30 +68,27 @@ public class ScheduledCommandService {
             try {
                 interval = Integer.parseInt(entry.substring(0, colonIndex));
             } catch (NumberFormatException e) {
-                log.warn(plugin.i18n("essentials.log.scheduled_invalid_interval"), entry);
+                log.warn(MessageText.fallback(messages, "essentials.log.scheduled_invalid_interval", Arg.string("entry", String.valueOf(entry))));
                 continue;
             }
 
             if (interval <= 0) {
-                log.warn(plugin.i18n("essentials.log.scheduled_interval_not_positive"), entry);
+                log.warn(MessageText.fallback(messages, "essentials.log.scheduled_interval_not_positive", Arg.string("entry", String.valueOf(entry))));
                 continue;
             }
 
             String command = entry.substring(colonIndex + 1).trim();
             if (command.isEmpty()) {
-                log.warn(plugin.i18n("essentials.log.scheduled_empty_command"), entry);
+                log.warn(MessageText.fallback(messages, "essentials.log.scheduled_empty_command", Arg.string("entry", String.valueOf(entry))));
                 continue;
             }
 
-            BukkitTask task = new BukkitRunnable() {
-                @Override
-                public void run() {
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
-                }
-            }.runTaskTimer(bukkitPlugin, interval * 20L, interval * 20L);
+            TaskHandle task = scheduler.global().runRepeating(Ticks.of(interval * 20L), Ticks.of(interval * 20L), handle -> {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+            });
 
             tasks.add(task);
-            log.info(plugin.i18n("essentials.log.scheduled_started"), interval, command);
+            log.info(MessageText.fallback(messages, "essentials.log.scheduled_started", Arg.number("seconds", interval), Arg.string("command", String.valueOf(command))));
         }
     }
 
@@ -91,7 +96,7 @@ public class ScheduledCommandService {
      * Stop all scheduled tasks.
      */
     public void shutdown() {
-        for (BukkitTask task : tasks) {
+        for (TaskHandle task : tasks) {
             task.cancel();
         }
         tasks.clear();

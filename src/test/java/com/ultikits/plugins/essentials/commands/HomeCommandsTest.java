@@ -1,352 +1,201 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.HomeData;
-import com.ultikits.plugins.essentials.enums.TeleportResult;
 import com.ultikits.plugins.essentials.service.HomeService;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.testkit.time.TestTime;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.*;
+import java.util.Locale;
+import java.util.UUID;
 
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("Home Commands Tests")
+@UltiToolsTest(value = UltiEssentials.class, config = @ConfigOverride(module = UltiEssentials.class,
+        entity = EssentialsConfig.class, key = "features.home.teleport-warmup", value = "0"))
 class HomeCommandsTest {
+    @Autowired private UltiEssentials module;
+    @Autowired private EssentialsConfig config;
+    @Autowired private HomeService homes;
+    @Autowired private Messages messages;
 
-    private EssentialsConfig config;
-    private HomeService homeService;
-    private Player player;
-    private UUID playerUuid;
+    private PlayerMock player;
+    private Location destination;
+    private Location elsewhere;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        config = new EssentialsConfig();
-        homeService = mock(HomeService.class);
-        playerUuid = UUID.randomUUID();
-        player = EssentialsTestHelper.createMockPlayer("TestPlayer", playerUuid);
+    void setUp(ServerMock server) {
+        player = server.addPlayer();
+        player.setLocale(Locale.ENGLISH);
+        var framework = server.getPluginManager().getPlugin("UltiTools");
+        for (String permission : new String[]{"home", "homes", "sethome", "delhome"}) {
+            player.addAttachment(framework, "ultiessentials." + permission, true);
+        }
+        destination = new Location(player.getWorld(), 44.5, 73, 204.5);
+        elsewhere = new Location(player.getWorld(), 88.5, 72, 305.5);
+        assertThat(player.teleport(destination)).isTrue();
+        while (player.nextComponentMessage() != null) {
+        }
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void cleanUp() {
+        config.setHomeEnabled(true);
+        config.setHomeTeleportWarmup(0);
+        for (HomeData home : homes.getHomes(player.getUniqueId())) {
+            homes.deleteHome(player.getUniqueId(), home.getName());
+        }
+        player.disconnect();
     }
 
-    @Nested
-    @DisplayName("HomeCommand")
-    class HomeCommandTests {
+    @ParameterizedTest
+    @ValueSource(strings = {"", "farm"})
+    void createsAndTeleportsToDefaultNamedOrOnlyHome(String name) {
+        String storedName = name.isEmpty() ? "home" : name;
+        run(name.isEmpty() ? "sethome" : "sh " + name);
+        expect("essentials.home.set", Arg.string("home", storedName));
+        expect("essentials.home.count", Arg.number("current", 1), Arg.number("maximum", 3));
+        assertThat(homes.getHome(player.getUniqueId(), storedName).toLocation()).isEqualTo(destination);
 
-        private HomeCommand command;
+        assertThat(player.teleport(elsewhere)).isTrue();
+        run("home");
+        expect("essentials.teleport.success");
+        assertThat(player.getLocation()).isEqualTo(destination);
 
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new HomeCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "homeService", homeService);
-            EssentialsTestHelper.setField(command, "config", config);
-        }
-
-        @Test
-        @DisplayName("Should teleport to default home")
-        void shouldTeleportToDefaultHome() {
-            when(homeService.teleportToHome(player, "home")).thenReturn(TeleportResult.SUCCESS);
-
-            command.teleportToDefaultHome(player);
-
-            verify(homeService).teleportToHome(player, "home");
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should try first home when default not found")
-        void shouldTryFirstHomeWhenDefaultNotFound() {
-            when(homeService.teleportToHome(eq(player), eq("home")))
-                    .thenReturn(TeleportResult.NOT_FOUND);
-
-            HomeData firstHome = HomeData.builder()
-                    .uuid(UUID.randomUUID())
-                    .playerUuid(playerUuid.toString())
-                    .name("myhome")
-                    .world("world")
-                    .x(100).y(64).z(200)
-                    .build();
-            when(homeService.getHomes(playerUuid)).thenReturn(Collections.singletonList(firstHome));
-            when(homeService.teleportToHome(player, "myhome")).thenReturn(TeleportResult.SUCCESS);
-
-            command.teleportToDefaultHome(player);
-
-            verify(homeService).teleportToHome(player, "myhome");
-        }
-
-        @Test
-        @DisplayName("Should send message when no homes exist")
-        void shouldSendMessageWhenNoHomes() {
-            when(homeService.teleportToHome(eq(player), eq("home")))
-                    .thenReturn(TeleportResult.NOT_FOUND);
-            when(homeService.getHomes(playerUuid)).thenReturn(Collections.emptyList());
-
-            command.teleportToDefaultHome(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should send disabled message when feature is off")
-        void shouldSendDisabledMessage() {
-            config.setHomeEnabled(false);
-
-            command.teleportToDefaultHome(player);
-
-            verify(homeService, never()).teleportToHome(any(), anyString());
-        }
-
-        @Test
-        @DisplayName("Should teleport to named home")
-        void shouldTeleportToNamedHome() {
-            when(homeService.teleportToHome(player, "base")).thenReturn(TeleportResult.SUCCESS);
-
-            command.teleportToHome(player, "base");
-
-            verify(homeService).teleportToHome(player, "base");
-        }
-
-        @Test
-        @DisplayName("Should handle warmup started result")
-        void shouldHandleWarmupStarted() {
-            when(homeService.teleportToHome(player, "home")).thenReturn(TeleportResult.WARMUP_STARTED);
-
-            command.teleportToDefaultHome(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle world not found result")
-        void shouldHandleWorldNotFound() {
-            when(homeService.teleportToHome(player, "home")).thenReturn(TeleportResult.WORLD_NOT_FOUND);
-
-            command.teleportToDefaultHome(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle already teleporting result")
-        void shouldHandleAlreadyTeleporting() {
-            when(homeService.teleportToHome(player, "home")).thenReturn(TeleportResult.ALREADY_TELEPORTING);
-
-            command.teleportToDefaultHome(player);
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle disabled result")
-        void shouldHandleDisabledResult() {
-            when(homeService.teleportToHome(player, "home")).thenReturn(TeleportResult.DISABLED);
-
-            command.teleportToDefaultHome(player);
-
-            verify(player).sendMessage(anyString());
-        }
+        assertThat(player.teleport(elsewhere)).isTrue();
+        run("h " + storedName);
+        expect("essentials.teleport.success");
+        assertThat(player.getLocation()).isEqualTo(destination);
     }
 
-    @Nested
-    @DisplayName("SetHomeCommand")
-    class SetHomeCommandTests {
+    @Test
+    void replacesAHomeLocationAndDeletesThePersistedRecord() {
+        assertThat(homes.setHome(player, "villa")).isEqualTo(HomeService.SetHomeResult.CREATED);
+        assertThat(player.teleport(elsewhere)).isTrue();
+        run("sethome Villa");
+        expect("essentials.home.updated", Arg.string("home", "villa"));
+        assertThat(homes.getHome(player.getUniqueId(), "villa").toLocation()).isEqualTo(elsewhere);
+        assertThat(homes.getHomeCount(player.getUniqueId())).isOne();
 
-        private SetHomeCommand command;
-
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new SetHomeCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "homeService", homeService);
-            EssentialsTestHelper.setField(command, "config", config);
-        }
-
-        @Test
-        @DisplayName("Should set default home")
-        void shouldSetDefaultHome() {
-            when(homeService.setHome(player, "home")).thenReturn(HomeService.SetHomeResult.CREATED);
-            when(homeService.getHomeCount(playerUuid)).thenReturn(1);
-            when(homeService.getMaxHomes(player)).thenReturn(3);
-
-            command.setDefaultHome(player);
-
-            verify(homeService).setHome(player, "home");
-        }
-
-        @Test
-        @DisplayName("Should set named home - created")
-        void shouldSetNamedHomeCreated() {
-            when(homeService.setHome(player, "base")).thenReturn(HomeService.SetHomeResult.CREATED);
-            when(homeService.getHomeCount(playerUuid)).thenReturn(1);
-            when(homeService.getMaxHomes(player)).thenReturn(3);
-
-            command.setHome(player, "base");
-
-            verify(player, times(2)).sendMessage(anyString()); // created + count
-        }
-
-        @Test
-        @DisplayName("Should set named home - updated")
-        void shouldSetNamedHomeUpdated() {
-            when(homeService.setHome(player, "base")).thenReturn(HomeService.SetHomeResult.UPDATED);
-
-            command.setHome(player, "base");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle limit reached")
-        void shouldHandleLimitReached() {
-            when(homeService.setHome(player, "base")).thenReturn(HomeService.SetHomeResult.LIMIT_REACHED);
-
-            command.setHome(player, "base");
-
-            verify(player, times(2)).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle invalid name")
-        void shouldHandleInvalidName() {
-            when(homeService.setHome(player, "")).thenReturn(HomeService.SetHomeResult.INVALID_NAME);
-
-            command.setHome(player, "");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle disabled feature")
-        void shouldHandleDisabled() {
-            config.setHomeEnabled(false);
-
-            command.setHome(player, "base");
-
-            verify(homeService, never()).setHome(any(), anyString());
-        }
+        run("delhome Villa");
+        expect("essentials.home.deleted", Arg.string("home", "villa"));
+        assertThat(homes.getHomes(player.getUniqueId())).isEmpty();
+        run("delhome Villa");
+        expect("essentials.home.not_found");
     }
 
-    @Nested
-    @DisplayName("DelHomeCommand")
-    class DelHomeCommandTests {
-
-        private DelHomeCommand command;
-
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new DelHomeCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "homeService", homeService);
-            EssentialsTestHelper.setField(command, "config", config);
+    @Test
+    void refusesMissingHomesInvalidNamesAndHomesOverTheLimit() {
+        run("home");
+        expect("essentials.home.none");
+        run("home missing");
+        expect("essentials.home.not_found");
+        run("sethome " + "x".repeat(33));
+        expect("essentials.home.invalid_name");
+        for (String name : new String[]{"one", "two", "three"}) {
+            assertThat(homes.setHome(player, name)).isEqualTo(HomeService.SetHomeResult.CREATED);
         }
-
-        @Test
-        @DisplayName("Should delete home successfully")
-        void shouldDeleteHome() {
-            when(homeService.deleteHome(playerUuid, "base")).thenReturn(HomeService.DeleteResult.REMOVED);
-
-            command.deleteHome(player, "base");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should send message when home not found")
-        void shouldSendMessageWhenNotFound() {
-            when(homeService.deleteHome(playerUuid, "missing")).thenReturn(HomeService.DeleteResult.NOT_FOUND);
-
-            command.deleteHome(player, "missing");
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should send disabled message when feature is off")
-        void shouldSendDisabledMessage() {
-            config.setHomeEnabled(false);
-
-            command.deleteHome(player, "base");
-
-            verify(homeService, never()).deleteHome(any(), anyString());
-        }
+        run("sethome excess");
+        expect("essentials.home.limit_reached");
+        expect("essentials.home.hint_delhome");
+        assertThat(homes.getHomeCount(player.getUniqueId())).isEqualTo(3);
     }
 
-    @Nested
-    @DisplayName("HomesCommand")
-    class HomesCommandTests {
+    @Test
+    void aMissingWorldReportsTheReasonAndLeavesThePlayerInPlace() {
+        HomeData row = HomeData.builder().uuid(UUID.randomUUID()).playerUuid(player.getUniqueId().toString()).name("unloaded")
+                .world("not_a_loaded_world").x(10).y(70).z(20).build();
+        module.getDataOperator(HomeData.class).insert(row);
 
-        private HomesCommand command;
+        run("home unloaded");
 
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new HomesCommand();
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-            EssentialsTestHelper.setField(command, "homeService", homeService);
-            EssentialsTestHelper.setField(command, "config", config);
+        expect("essentials.teleport.world_not_found");
+        assertThat(player.getLocation()).isEqualTo(destination);
+    }
+
+    @Test
+    void aWarmupDefersMovementAndASecondRequestDoesNotStartAnother(ServerMock server) {
+        config.setHomeTeleportWarmup(2);
+        assertThat(homes.setHome(player, "home")).isEqualTo(HomeService.SetHomeResult.CREATED);
+        assertThat(player.teleport(elsewhere)).isTrue();
+        run("home");
+        expect("essentials.teleport.warmup_do_not_move");
+        assertThat(player.getLocation()).isEqualTo(elsewhere);
+        run("home");
+        expect("essentials.teleport.in_progress");
+
+        var time = new TestTime(server);
+        time.advanceTicks(40);
+        expect("essentials.teleport.warmup", Arg.number("seconds", 2));
+        expect("essentials.teleport.warmup", Arg.number("seconds", 1));
+        assertThat(player.getLocation()).isEqualTo(elsewhere);
+        time.advanceTicks(1);
+
+        assertThat(player.getLocation()).isEqualTo(destination);
+        expect("essentials.teleport.success_warmup");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2})
+    void listsThePlayersHomesWithAccurateCountsAndCoordinates(int count) {
+        for (int index = 1; index <= count; index++) {
+            assertThat(homes.setHome(player, "home" + index)).isEqualTo(HomeService.SetHomeResult.CREATED);
         }
 
-        @Test
-        @DisplayName("Should list homes")
-        void shouldListHomes() {
-            HomeData home = HomeData.builder()
-                    .uuid(UUID.randomUUID())
-                    .playerUuid(playerUuid.toString())
-                    .name("base")
-                    .world("world")
-                    .x(100).y(64).z(200)
-                    .build();
-            when(homeService.getHomes(playerUuid)).thenReturn(Collections.singletonList(home));
-            when(homeService.getMaxHomes(player)).thenReturn(3);
+        run("homes");
 
-            command.listHomes(player);
-
-            verify(player, atLeast(2)).sendMessage(anyString());
+        expect("essentials.homes.layout", Arg.text("title", Text.of(messages.key("essentials.homes.header"))),
+                Arg.number("count", count), Arg.number("max", 3));
+        if (count == 0) {
+            for (String key : new String[]{"essentials.home.none", "essentials.homes.hint_sethome"}) {
+                assertThat(player.nextComponentMessage()).isEqualTo(Component.text().color(NamedTextColor.GRAY)
+                        .append(messages.render(messages.key(key), player)).build());
+            }
+        } else {
+            for (HomeData home : homes.getHomes(player.getUniqueId())) {
+                expect("essentials.homes.entry", Arg.string("home", home.getName()),
+                        Arg.string("world", destination.getWorld().getName()), Arg.number("x", 44),
+                        Arg.number("y", 73), Arg.number("z", 204));
+            }
         }
+        assertThat(player.nextComponentMessage()).isEqualTo(Component.text("=".repeat(40), NamedTextColor.GOLD));
+        assertThat(player.nextComponentMessage()).isNull();
+    }
 
-        @Test
-        @DisplayName("Should show message when no homes")
-        void shouldShowMessageWhenNoHomes() {
-            when(homeService.getHomes(playerUuid)).thenReturn(Collections.emptyList());
-            when(homeService.getMaxHomes(player)).thenReturn(3);
+    @ParameterizedTest
+    @ValueSource(strings = {"home", "home farm", "sethome", "sethome farm", "delhome farm", "homes"})
+    void disabledHomeCommandsDoNotMoveThePlayerOrWriteData(String command) {
+        config.setHomeEnabled(false);
 
-            command.listHomes(player);
+        run(command);
 
-            verify(player, atLeast(2)).sendMessage(anyString());
-        }
+        expect("essentials.error.feature_disabled");
+        assertThat(homes.getHomes(player.getUniqueId())).isEmpty();
+        assertThat(player.getLocation()).isEqualTo(destination);
+    }
 
-        @Test
-        @DisplayName("Should send disabled message when feature is off")
-        void shouldSendDisabledMessage() {
-            config.setHomeEnabled(false);
+    private void run(String command) {
+        assertThat(player.performCommand(command)).isTrue();
+    }
 
-            command.listHomes(player);
-
-            verify(homeService, never()).getHomes(any());
-        }
-
-        @Test
-        @DisplayName("Should list multiple homes with coordinates")
-        void shouldListMultipleHomes() {
-            List<HomeData> homes = Arrays.asList(
-                HomeData.builder().uuid(UUID.randomUUID()).playerUuid(playerUuid.toString())
-                    .name("home1").world("world").x(100).y(64).z(200).build(),
-                HomeData.builder().uuid(UUID.randomUUID()).playerUuid(playerUuid.toString())
-                    .name("home2").world("nether").x(-50).y(32).z(100).build()
-            );
-            when(homeService.getHomes(playerUuid)).thenReturn(homes);
-            when(homeService.getMaxHomes(player)).thenReturn(5);
-
-            command.listHomes(player);
-
-            // header + 2 homes + footer
-            verify(player, atLeast(3)).sendMessage(anyString());
-        }
+    private void expect(String key, Arg... args) {
+        new MessageAssertions(messages).assertMessage(player, messages.key(key), args);
     }
 }

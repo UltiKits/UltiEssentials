@@ -1,6 +1,8 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.entity.BanData;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Text;
 import com.ultikits.plugins.essentials.service.BanService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
@@ -46,7 +48,7 @@ public class BanListCommand extends BaseEssentialsCommand {
         List<BanData> allBans = banService.getActiveBans();
         
         if (allBans.isEmpty()) {
-            sender.sendMessage(i18n("essentials.banlist.empty"));
+            messages.send(sender, messages.key("essentials.banlist.empty"));
             return;
         }
         
@@ -56,38 +58,31 @@ public class BanListCommand extends BaseEssentialsCommand {
         int start = (currentPage - 1) * PAGE_SIZE;
         int end = Math.min(start + PAGE_SIZE, allBans.size());
         
-        sender.sendMessage(i18n("essentials.banlist.header") +
-            " §7(" + currentPage + "/" + totalPages + ")");
+        messages.send(sender, messages.key("essentials.banlist.page"),
+                Arg.text("title", Text.of(messages.key("essentials.banlist.header"))),
+                Arg.number("page", currentPage), Arg.number("pages", totalPages));
         
         for (int i = start; i < end; i++) {
             BanData ban = allBans.get(i);
-            StringBuilder info = new StringBuilder();
-            
-            info.append("§e").append(ban.getPlayerName());
-            
-            if (ban.isPermanent()) {
-                info.append(i18n("essentials.banlist.permanent"));
-            } else {
-                info.append(String.format(i18n("essentials.banlist.remaining"),
-                    banService.formatDuration(ban.getRemainingTime())));
-            }
-
-            sender.sendMessage(info.toString());
-            sender.sendMessage(i18n("essentials.banlist.reason") + ban.getReason());
-            sender.sendMessage(String.format(i18n("essentials.banlist.operator"), ban.getBannedByName(),
-                DATE_FORMAT.format(new Date(ban.getBanTime()))));
+            Text duration = ban.isPermanent() ? Text.of(messages.key("essentials.banlist.permanent"))
+                    : Text.of(messages.key("essentials.banlist.remaining"),
+                            Arg.component("duration", banService.formatDuration(ban.getRemainingTime(), sender)));
+            messages.send(sender, messages.key("essentials.banlist.entry"),
+                    Arg.string("player", String.valueOf(ban.getPlayerName())), Arg.text("duration", duration));
+            messages.send(sender, messages.key("essentials.banlist.reason"), Arg.string("reason", ban.getReason()));
+            messages.send(sender, messages.key("essentials.banlist.operator"), Arg.string("operator", String.valueOf(ban.getBannedByName())), Arg.string("date", String.valueOf(DATE_FORMAT.format(new Date(ban.getBanTime())))));
         }
         
-        sender.sendMessage(String.format(i18n("essentials.banlist.total"), allBans.size()));
+        messages.send(sender, messages.key("essentials.banlist.total"), Arg.number("count", allBans.size()));
         
         if (totalPages > 1) {
-            sender.sendMessage(i18n("essentials.banlist.more"));
+            messages.send(sender, messages.key("essentials.banlist.more"));
         }
     }
     
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.banlist.usage"));
-        sender.sendMessage(i18n("essentials.help.banlist"));
+        messages.send(sender, messages.key("essentials.help.banlist.usage"));
+        messages.send(sender, messages.key("essentials.help.banlist"));
     }
 }

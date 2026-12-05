@@ -1,30 +1,27 @@
 package com.ultikits.plugins.essentials.listener;
 
-import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.service.TpaService;
 import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.World;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.TaskState;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.time.TestTime;
 import org.bukkit.entity.Player;
-import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitScheduler;
-import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 
 /**
  * A player who quits with a teleport request pending -- as its sender or as its target -- has that
@@ -41,70 +38,68 @@ import static org.mockito.Mockito.verify;
  * 玩家退出时立即清除其作为发送者或目标的待处理传送请求。
  */
 @DisplayName("Quitting clears the quitter's pending /tpa requests (UltiKits/UltiEssentials#30)")
+@UltiToolsTest(UltiEssentials.class)
 class PlayerQuitListenerTpaCleanupTest {
 
-    private final List<BukkitTask> timeoutTasks = new ArrayList<>();
+    private final List<PlayerMock> players = new ArrayList<>();
+    @Autowired
     private TpaService tpaService;
-    private PlayerQuitListener listener;
-    private World world;
+    private ServerMock server;
+    private TestTime time;
+    private Map<UUID, TaskHandle> timeoutTasks;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-
-        BukkitScheduler scheduler = EssentialsTestHelper.getMockServer().getScheduler();
-        lenient().when(scheduler.runTaskLater(any(Plugin.class), any(Runnable.class), anyLong()))
-                .thenAnswer(inv -> {
-                    BukkitTask task = mock(BukkitTask.class);
-                    timeoutTasks.add(task);
-                    return task;
-                });
-
-        tpaService = new TpaService();
-        EssentialsTestHelper.setField(tpaService, "config", new EssentialsConfig());
-        EssentialsTestHelper.setField(tpaService, "plugin", EssentialsTestHelper.getMockPlugin());
-        EssentialsTestHelper.setField(tpaService, "bukkitPlugin", mock(Plugin.class));
-
-        listener = new PlayerQuitListener();
-        EssentialsTestHelper.setField(listener, "tpaService", tpaService);
-
-        world = EssentialsTestHelper.createMockWorld("world");
+    @SuppressWarnings("unchecked")
+    void setUp(ServerMock server) throws Exception {
+        this.server = server;
+        time = new TestTime(server);
+        timeoutTasks = (Map<UUID, TaskHandle>) EssentialsTestHelper.getField(tpaService, "timeoutTasks");
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void tearDown() {
+        players.stream().filter(PlayerMock::isOnline).forEach(PlayerMock::disconnect);
+        tpaService.shutdown();
     }
 
-    private Player online(String name) {
-        Player player = EssentialsTestHelper.createMockPlayer(name, UUID.randomUUID());
-        lenient().when(player.getWorld()).thenReturn(world);
-        lenient().when(player.isOnline()).thenReturn(true);
+    private PlayerMock online(String name) {
+        PlayerMock player = server.addPlayer(name);
+        players.add(player);
         return player;
+    }
+
+    private TaskHandle timeoutFor(Player target) {
+        TaskHandle task = timeoutTasks.get(target.getUniqueId());
+        assertThat(task).isNotNull();
+        assertThat(task.state()).isEqualTo(TaskState.SCHEDULED);
+        return task;
     }
 
     @Test
     @DisplayName("The target quits: the request to them is cleared and its timeout task cancelled; an unrelated request stays")
     void targetQuittingClearsTheRequestToThem() {
         Player sender = online("Sender");
-        Player target = online("Target");
+        PlayerMock target = online("Target");
         Player otherSender = online("OtherSender");
         Player otherTarget = online("OtherTarget");
         assertThat(tpaService.sendTpaRequest(sender, target)).isEqualTo(TpaService.TpaResult.SENT);
         assertThat(tpaService.sendTpaRequest(otherSender, otherTarget)).isEqualTo(TpaService.TpaResult.SENT);
 
-        listener.onPlayerQuit(new PlayerQuitEvent(target, "left"));
+        var cancelled = timeoutFor(target);
+        var unrelated = timeoutFor(otherTarget);
+        assertThat(target.disconnect()).isTrue();
+        time.advanceTicks(1);
 
         assertThat(tpaService.getRequest(target.getUniqueId())).isNull();
-        verify(timeoutTasks.get(0)).cancel();
+        assertThat(cancelled.state()).isEqualTo(TaskState.CANCELLED);
         assertThat(tpaService.getRequest(otherTarget.getUniqueId())).isNotNull();
-        verify(timeoutTasks.get(1), never()).cancel();
+        assertThat(unrelated.state()).isEqualTo(TaskState.SCHEDULED);
     }
 
     @Test
     @DisplayName("The sender quits: their request is cleared, so its target can take a new one at once; an unrelated request stays")
     void senderQuittingFreesTheTarget() {
-        Player sender = online("Sender");
+        PlayerMock sender = online("Sender");
         Player target = online("Target");
         Player otherSender = online("OtherSender");
         Player otherTarget = online("OtherTarget");
@@ -112,15 +107,17 @@ class PlayerQuitListenerTpaCleanupTest {
         assertThat(tpaService.sendTpaRequest(sender, target)).isEqualTo(TpaService.TpaResult.SENT);
         assertThat(tpaService.sendTpaRequest(otherSender, otherTarget)).isEqualTo(TpaService.TpaResult.SENT);
 
-        listener.onPlayerQuit(new PlayerQuitEvent(sender, "left"));
+        var cancelled = timeoutFor(target);
+        var unrelated = timeoutFor(otherTarget);
+        assertThat(sender.disconnect()).isTrue();
 
         assertThat(tpaService.getRequest(target.getUniqueId())).isNull();
-        verify(timeoutTasks.get(0)).cancel();
+        assertThat(cancelled.state()).isEqualTo(TaskState.CANCELLED);
         // The observable consequence the issue describes: before the fix the target stayed
         // "busy" until the timeout, refusing this request with TARGET_BUSY.
         assertThat(tpaService.sendTpaRequest(latecomer, target)).isEqualTo(TpaService.TpaResult.SENT);
         assertThat(tpaService.getRequest(otherTarget.getUniqueId())).isNotNull();
-        verify(timeoutTasks.get(1), never()).cancel();
+        assertThat(unrelated.state()).isEqualTo(TaskState.SCHEDULED);
     }
 
     @Test
@@ -128,12 +125,13 @@ class PlayerQuitListenerTpaCleanupTest {
     void bystanderQuittingLeavesRequestsAlone() {
         Player sender = online("Sender");
         Player target = online("Target");
-        Player bystander = online("Bystander");
+        PlayerMock bystander = online("Bystander");
         assertThat(tpaService.sendTpaRequest(sender, target)).isEqualTo(TpaService.TpaResult.SENT);
 
-        listener.onPlayerQuit(new PlayerQuitEvent(bystander, "left"));
+        var unrelated = timeoutFor(target);
+        assertThat(bystander.disconnect()).isTrue();
 
         assertThat(tpaService.getRequest(target.getUniqueId())).isNotNull();
-        verify(timeoutTasks.get(0), never()).cancel();
+        assertThat(unrelated.state()).isEqualTo(TaskState.SCHEDULED);
     }
 }

@@ -1,6 +1,7 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.service.WarpService;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
 import org.bukkit.command.CommandSender;
@@ -46,19 +47,19 @@ public class SetWarpCommand extends BaseEssentialsCommand {
         switch (result) {
             case CREATED:
                 if (permission != null && !permission.isEmpty()) {
-                    player.sendMessage(String.format(i18n("essentials.warp.created_with_permission"), name, permission));
+                    messages.send(player, messages.key("essentials.warp.created_with_permission"), Arg.string("warp", String.valueOf(name)), Arg.string("permission", String.valueOf(permission)));
                 } else {
-                    player.sendMessage(i18n("essentials.warp.created") + name);
+                    messages.send(player, messages.key("essentials.warp.created"), Arg.string("warp", name));
                 }
                 break;
             case ALREADY_EXISTS:
-                player.sendMessage(i18n("essentials.warp.exists") + name);
+                messages.send(player, messages.key("essentials.warp.exists"), Arg.string("warp", name));
                 break;
             case INVALID_NAME:
-                player.sendMessage(i18n("essentials.warp.invalid_name"));
+                messages.send(player, messages.key("essentials.warp.invalid_name"));
                 break;
             case DISABLED:
-                player.sendMessage(i18n("essentials.warp.disabled"));
+                messages.send(player, messages.key("essentials.warp.disabled"));
                 break;
             default:
                 // Handle any unexpected result types
@@ -68,8 +69,8 @@ public class SetWarpCommand extends BaseEssentialsCommand {
     
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.setwarp.usage"));
-        sender.sendMessage(i18n("essentials.help.setwarp"));
-        sender.sendMessage(i18n("essentials.help.setwarp.permission"));
+        messages.send(sender, messages.key("essentials.help.setwarp.usage"));
+        messages.send(sender, messages.key("essentials.help.setwarp"));
+        messages.send(sender, messages.key("essentials.help.setwarp.permission"));
     }
 }

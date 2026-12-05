@@ -31,7 +31,7 @@ public class HomeCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void teleportToDefaultHome(@CmdSender Player player) {
         if (!config.isHomeEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
         
@@ -42,7 +42,7 @@ public class HomeCommand extends BaseEssentialsCommand {
             // Try first home
             List<HomeData> homes = homeService.getHomes(player.getUniqueId());
             if (homes.isEmpty()) {
-                player.sendMessage(i18n("essentials.home.none"));
+                messages.send(player, messages.key("essentials.home.none"));
                 return;
             }
             result = homeService.teleportToHome(player, homes.get(0).getName());
@@ -57,7 +57,7 @@ public class HomeCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "<name>")
     public void teleportToHome(@CmdSender Player player, @CmdParam("name") String name) {
         if (!config.isHomeEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
         
@@ -68,22 +68,22 @@ public class HomeCommand extends BaseEssentialsCommand {
     private void handleTeleportResult(Player player, TeleportResult result) {
         switch (result) {
             case SUCCESS:
-                player.sendMessage(i18n("essentials.teleport.success"));
+                messages.send(player, messages.key("essentials.teleport.success"));
                 break;
             case WARMUP_STARTED:
-                player.sendMessage(i18n("essentials.teleport.warmup_do_not_move"));
+                messages.send(player, messages.key("essentials.teleport.warmup_do_not_move"));
                 break;
             case NOT_FOUND:
-                player.sendMessage(i18n("essentials.home.not_found"));
+                messages.send(player, messages.key("essentials.home.not_found"));
                 break;
             case WORLD_NOT_FOUND:
-                player.sendMessage(i18n("essentials.teleport.world_not_found"));
+                messages.send(player, messages.key("essentials.teleport.world_not_found"));
                 break;
             case ALREADY_TELEPORTING:
-                player.sendMessage(i18n("essentials.teleport.in_progress"));
+                messages.send(player, messages.key("essentials.teleport.in_progress"));
                 break;
             case DISABLED:
-                player.sendMessage(i18n("essentials.error.feature_disabled"));
+                messages.send(player, messages.key("essentials.error.feature_disabled"));
                 break;
         }
     }

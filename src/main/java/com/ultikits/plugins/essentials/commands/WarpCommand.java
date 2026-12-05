@@ -4,7 +4,7 @@ import com.ultikits.plugins.essentials.enums.TeleportResult;
 import com.ultikits.plugins.essentials.service.WarpService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
-import org.bukkit.command.Command;
+import com.ultikits.ultitools.text.Arg;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -36,25 +36,25 @@ public class WarpCommand extends BaseEssentialsCommand {
         
         switch (result) {
             case SUCCESS:
-                player.sendMessage(i18n("essentials.warp.teleported") + name);
+                messages.send(player, messages.key("essentials.warp.teleported"), Arg.string("warp", name));
                 break;
             case WARMUP_STARTED:
-                player.sendMessage(i18n("essentials.warp.warmup"));
+                messages.send(player, messages.key("essentials.warp.warmup"));
                 break;
             case NOT_FOUND:
-                player.sendMessage(i18n("essentials.warp.not_found") + name);
+                messages.send(player, messages.key("essentials.warp.not_found"), Arg.string("warp", name));
                 break;
             case WORLD_NOT_FOUND:
-                player.sendMessage(i18n("essentials.warp.world_not_found"));
+                messages.send(player, messages.key("essentials.warp.world_not_found"));
                 break;
             case NO_PERMISSION:
-                player.sendMessage(i18n("essentials.warp.no_permission"));
+                messages.send(player, messages.key("essentials.warp.no_permission"));
                 break;
             case ALREADY_TELEPORTING:
-                player.sendMessage(i18n("essentials.warp.in_progress"));
+                messages.send(player, messages.key("essentials.warp.in_progress"));
                 break;
             case DISABLED:
-                player.sendMessage(i18n("essentials.warp.disabled"));
+                messages.send(player, messages.key("essentials.warp.disabled"));
                 break;
             default:
                 // Handle any unexpected result types
@@ -64,18 +64,18 @@ public class WarpCommand extends BaseEssentialsCommand {
     
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.warp.usage"));
-        sender.sendMessage(i18n("essentials.help.warp"));
+        messages.send(sender, messages.key("essentials.help.warp.usage"));
+        messages.send(sender, messages.key("essentials.help.warp"));
     }
     
     @Override
-    protected List<String> suggest(Player player, Command command, String[] args) {
-        if (args.length == 1) {
+    protected List<String> suggest(CommandSender sender, String label, String[] args) {
+        if (sender instanceof Player player && args.length == 1) {
             return warpService.getAccessibleWarps(player).stream()
                 .map(w -> w.getName())
                 .filter(n -> n.toLowerCase().startsWith(args[0].toLowerCase()))
                 .collect(Collectors.toList());
         }
-        return super.suggest(player, command, args);
+        return super.suggest(sender, label, args);
     }
 }

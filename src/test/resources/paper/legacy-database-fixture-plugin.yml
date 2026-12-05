@@ -1,0 +1,6 @@
+name: LegacyEssentialsDatabaseFixture
+version: '1.0.0'
+main: com.ultikits.plugins.essentials.paper.LegacyEssentialsDatabaseFixture
+api-version: '26.3'
+load: STARTUP
+loadbefore: [UltiTools]

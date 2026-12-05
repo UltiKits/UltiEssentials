@@ -1,18 +1,24 @@
 package com.ultikits.plugins.essentials.service;
 
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.plugins.essentials.config.ConfigTextDefaults;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.Ticks;
 import com.ultikits.ultitools.annotations.Service;
 import lombok.extern.slf4j.Slf4j;
 import me.clip.placeholderapi.PlaceholderAPI;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.*;
 
 import com.ultikits.ultitools.annotations.PostConstruct;
@@ -37,14 +43,21 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 @Service
 public class ScoreboardService {
-    
+
+    private static final String DEFAULT_TITLE = "essentials.scoreboard.default_title";
+    private static final String DEFAULT_LINES = "essentials.scoreboard.default_lines";
+
     @Autowired
     private EssentialsConfig config;
 
     @Autowired
     private UltiToolsPlugin plugin;
 
-    private Plugin bukkitPlugin;
+    @Autowired
+    private Messages messages;
+
+    @Autowired
+    private Scheduler scheduler;
 
     /** The module whose sidebar shares the player's sidebar slot with this one. */
     private static final String OTHER_SIDEBAR_MODULE = "UltiSideBar";
@@ -75,7 +88,7 @@ public class ScoreboardService {
     private final Map<UUID, Map<String, Team>> copiedTeams = new ConcurrentHashMap<>();
 
     // Main update task
-    private BukkitTask updateTask;
+    private TaskHandle updateTask;
 
     // Set by shutdown() and cleared again only by reload(): once the module is unloaded, a delayed
     // join callback that still fires is a no-op (UltiKits/UltiEssentials#51)
@@ -90,25 +103,24 @@ public class ScoreboardService {
 
     // Players whose sidebar update is currently failing, so the update task logs each failure once.
     private final RepeatedFailureFilter<UUID> updateFailures = new RepeatedFailureFilter<>();
-    
+
     /**
      * Initializes the scoreboard service.
      * Automatically called by the IoC container after construction.
      */
     @PostConstruct
     public void init() {
-        this.bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
         this.manager = Bukkit.getScoreboardManager();
 
         if (manager == null) {
-            log.warn(plugin.i18n("essentials.log.scoreboard_manager_missing"));
+            log.warn(MessageText.fallback(messages, "essentials.log.scoreboard_manager_missing"));
             return;
         }
-        
+
         // Start update task if enabled
         if (config.isScoreboardEnabled()) {
             startUpdateTask();
-            Bukkit.getScheduler().runTask(bukkitPlugin, this::reportOtherSidebar);
+            scheduler.global().run(this::reportOtherSidebar);
         }
     }
 
@@ -121,7 +133,7 @@ public class ScoreboardService {
         for (UltiToolsPlugin module : UltiToolsPlugin.getPluginManager().getPluginList()) {
             if (OTHER_SIDEBAR_MODULE.equals(module.getPluginName())
                     && isOtherSidebarEnabled(module.getResourceFolderPath())) {
-                failureLog.info(plugin.i18n("essentials.log.scoreboard_other_sidebar"));
+                failureLog.info(MessageText.fallback(messages, "essentials.log.scoreboard_other_sidebar"));
                 return;
             }
         }
@@ -138,7 +150,7 @@ public class ScoreboardService {
         }
         return YamlConfiguration.loadConfiguration(file).getBoolean(OTHER_SIDEBAR_KEY, true);
     }
-    
+
     /**
      * Starts the scoreboard update task.
      */
@@ -146,28 +158,25 @@ public class ScoreboardService {
         if (updateTask != null) {
             updateTask.cancel();
         }
-        
+
         int updateInterval = config.getScoreboardUpdateInterval();
-        
-        updateTask = new BukkitRunnable() {
-            @Override
-            public void run() {
-                for (UUID uuid : enabledPlayers) {
-                    Player player = Bukkit.getPlayer(uuid);
-                    if (player != null && player.isOnline()) {
-                        refreshIsolated(uuid, player);
-                    } else {
-                        enabledPlayers.remove(uuid);
-                        playerBoards.remove(uuid);
-                        shownLines.remove(uuid);
-                        copiedTeams.remove(uuid);
-                        updateFailures.forget(uuid);
-                    }
+
+        updateTask = scheduler.global().runRepeating(Ticks.of(20L), Ticks.of(updateInterval * 20L), handle -> {
+            for (UUID uuid : enabledPlayers) {
+                Player player = Bukkit.getPlayer(uuid);
+                if (player != null && player.isOnline()) {
+                    refreshIsolated(uuid, player);
+                } else {
+                    enabledPlayers.remove(uuid);
+                    playerBoards.remove(uuid);
+                    shownLines.remove(uuid);
+                    copiedTeams.remove(uuid);
+                    updateFailures.forget(uuid);
                 }
             }
-        }.runTaskTimer(bukkitPlugin, 20L, updateInterval * 20L);
+        });
     }
-    
+
     /**
      * Refreshes one player's sidebar for the update task. A failure stays with that player: it is
      * logged at error level the first time, suppressed while it repeats, and the player stays shown
@@ -178,12 +187,12 @@ public class ScoreboardService {
             updateScoreboard(player);
         } catch (RuntimeException e) {
             if (updateFailures.firstFailure(uuid)) {
-                failureLog.error(plugin.i18n("essentials.log.sidebar_failed"), player.getName(), e);
+                failureLog.error(MessageText.fallback(messages, "essentials.log.sidebar_failed", Arg.string("player", String.valueOf(player.getName()))), e);
             }
             return;
         }
         if (updateFailures.recovered(uuid)) {
-            failureLog.info(plugin.i18n("essentials.log.sidebar_recovered"), player.getName());
+            failureLog.info(MessageText.fallback(messages, "essentials.log.sidebar_recovered", Arg.string("player", String.valueOf(player.getName()))));
         }
     }
 
@@ -196,7 +205,7 @@ public class ScoreboardService {
             // nothing updates or takes down any more (UltiKits/UltiEssentials#51).
             return;
         }
-        
+
         if (declinedPlayers.contains(player.getUniqueId())) {
             // An automatic enable (the delayed join enable, a reload that turns the feature on) never
             // overrides a player who turned the sidebar off this session; only the player's own
@@ -215,7 +224,7 @@ public class ScoreboardService {
         declinedPlayers.remove(player.getUniqueId());
         enableScoreboard(player);
     }
-    
+
     /**
      * Disables scoreboard for a player.
      */
@@ -225,12 +234,12 @@ public class ScoreboardService {
         shownLines.remove(player.getUniqueId());
         copiedTeams.remove(player.getUniqueId());
         updateFailures.forget(player.getUniqueId());
-        
+
         // Give back the server's main scoreboard, not a fresh empty one -- and only while this
         // module's own board is on screen (UltiKits/UltiEssentials#40).
         returnToMainScoreboard(player, own);
     }
-    
+
     /**
      * Turns the sidebar off because the player asked to, whether or not it is on yet: the choice is
      * remembered for the rest of the session, so the delayed auto-enable on join does not turn it
@@ -267,14 +276,14 @@ public class ScoreboardService {
             return true;
         }
     }
-    
+
     /**
      * Checks if scoreboard is enabled for a player.
      */
     public boolean isEnabled(Player player) {
         return enabledPlayers.contains(player.getUniqueId());
     }
-    
+
     /**
      * Updates the scoreboard for a player.
      * <p>
@@ -295,7 +304,11 @@ public class ScoreboardService {
             return;
         }
 
-        String title = colorize(parsePlaceholders(player, config.getScoreboardTitle()));
+        String titleText = config.getScoreboardTitle();
+        if (ConfigTextDefaults.builtIn(DEFAULT_TITLE, titleText)) {
+            titleText = renderLayout(player, DEFAULT_TITLE);
+        }
+        Component title = MessageText.legacy(parsePlaceholders(player, titleText));
         Scoreboard scoreboard = playerBoards.get(player.getUniqueId());
         Objective objective;
         // Set when the board no longer shows the remembered lines, so they are drawn again in full.
@@ -304,7 +317,7 @@ public class ScoreboardService {
         boolean freshObjective = false;
         if (scoreboard == null) {
             scoreboard = manager.getNewScoreboard();
-            objective = scoreboard.registerNewObjective("ultiessentials", "dummy", title);
+            objective = scoreboard.registerNewObjective("ultiessentials", Criteria.DUMMY, title);
             objective.setDisplaySlot(DisplaySlot.SIDEBAR);
             playerBoards.put(player.getUniqueId(), scoreboard);
             copiedTeams.remove(player.getUniqueId());
@@ -314,12 +327,12 @@ public class ScoreboardService {
             if (objective == null) {
                 // Another plugin removed the objective from this board. The new one starts empty, so
                 // the remembered lines no longer describe what is shown: forget them and draw every line.
-                objective = scoreboard.registerNewObjective("ultiessentials", "dummy", title);
+                objective = scoreboard.registerNewObjective("ultiessentials", Criteria.DUMMY, title);
                 objective.setDisplaySlot(DisplaySlot.SIDEBAR);
                 redraw = true;
                 freshObjective = true;
-            } else if (!title.equals(objective.getDisplayName())) {
-                objective.setDisplayName(title);
+            } else if (!title.equals(objective.displayName())) {
+                objective.displayName(title);
             }
             // The rest of what another plugin can change on this board while the player views it: the
             // sidebar slot (cleared, or given to another objective) and the scores (reset). The copied
@@ -345,15 +358,17 @@ public class ScoreboardService {
         MainTeamMirror.mirror(manager.getMainScoreboard(), scoreboard,
                 copiedTeams.computeIfAbsent(player.getUniqueId(), uuid -> new HashMap<>()));
         List<String> lines = config.getScoreboardLines();
+        if (lines == null || ConfigTextDefaults.builtIn(DEFAULT_LINES, String.join("\n", lines))) {
+            lines = Arrays.asList(renderLayout(player, DEFAULT_LINES).split("\n", -1));
+        }
         List<String> entries = new ArrayList<>();
         Set<String> usedEntries = new HashSet<>();
         for (Team team : scoreboard.getTeams()) {
             usedEntries.addAll(team.getEntries());
         }
         for (String line : lines) {
-            String parsedLine = parsePlaceholders(player, line);
-            parsedLine = colorize(parsedLine);
-            
+            String parsedLine = MessageText.legacyCodes(parsePlaceholders(player, line));
+
             // Handle duplicate lines by adding invisible characters
             entries.add(ensureUnique(usedEntries, parsedLine));
         }
@@ -364,7 +379,7 @@ public class ScoreboardService {
             // another plugin's included, whenever that plugin scores the same name.
             if (previous != null && !freshObjective) {
                 objective.unregister();
-                objective = scoreboard.registerNewObjective("ultiessentials", "dummy", title);
+                objective = scoreboard.registerNewObjective("ultiessentials", Criteria.DUMMY, title);
                 objective.setDisplaySlot(DisplaySlot.SIDEBAR);
             }
             int score = entries.size();
@@ -379,7 +394,7 @@ public class ScoreboardService {
             player.setScoreboard(scoreboard);
         }
     }
-    
+
     /**
      * Whether another plugin's scoreboard holds the player's sidebar slot: the player views neither
      * the server's main scoreboard nor this module's own board. The first sidebar shown keeps the
@@ -441,7 +456,7 @@ public class ScoreboardService {
         }
         return cut;
     }
-    
+
     /**
      * Fills this module's own placeholders, then PlaceholderAPI's when it is installed, so the shipped
      * default lines show values whether or not PlaceholderAPI is there (UltiKits/UltiEssentials#59).
@@ -453,14 +468,11 @@ public class ScoreboardService {
         }
         return filled;
     }
-    
-    /**
-     * Colorizes a string with color codes.
-     */
-    private String colorize(String text) {
-        return ChatColor.translateAlternateColorCodes('&', text);
+
+    private String renderLayout(Player player, String key) {
+        return LegacyComponentSerializer.legacyAmpersand().serialize(messages.render(messages.key(key), player));
     }
-    
+
     /**
      * Stops the update task and cleans up.
      */
@@ -470,7 +482,7 @@ public class ScoreboardService {
             updateTask.cancel();
             updateTask = null;
         }
-        
+
         // Return every player who is viewing this module's sidebar to the main scoreboard
         for (UUID uuid : enabledPlayers) {
             Player player = Bukkit.getPlayer(uuid);
@@ -478,18 +490,18 @@ public class ScoreboardService {
                 try {
                     returnToMainScoreboard(player, playerBoards.get(uuid));
                 } catch (RuntimeException e) {
-                    failureLog.error(plugin.i18n("essentials.log.scoreboard_reset_failed"), player.getName(), e);
+                    failureLog.error(MessageText.fallback(messages, "essentials.log.scoreboard_reset_failed", Arg.string("player", String.valueOf(player.getName()))), e);
                 }
             }
         }
-        
+
         enabledPlayers.clear();
         playerBoards.clear();
         shownLines.clear();
         copiedTeams.clear();
         updateFailures.clear();
     }
-    
+
     /**
      * Reloads the scoreboard configuration.
      * <p>
@@ -510,10 +522,10 @@ public class ScoreboardService {
         Set<UUID> shownBeforeReload = new HashSet<>(enabledPlayers);
         shutdown();
         shutDown = false;
-        
+
         if (config.isScoreboardEnabled()) {
             startUpdateTask();
-            
+
             for (Player player : Bukkit.getOnlinePlayers()) {
                 boolean show = wasRunning
                     ? shownBeforeReload.contains(player.getUniqueId())
@@ -524,7 +536,7 @@ public class ScoreboardService {
                     } catch (RuntimeException e) {
                         // enableScoreboard has already marked the player as shown, so the update
                         // task retries the sidebar every interval; the other players are unaffected.
-                        failureLog.error(plugin.i18n("essentials.log.sidebar_reload_failed"), player.getName(), e);
+                        failureLog.error(MessageText.fallback(messages, "essentials.log.sidebar_reload_failed", Arg.string("player", String.valueOf(player.getName()))), e);
                     }
                 }
             }

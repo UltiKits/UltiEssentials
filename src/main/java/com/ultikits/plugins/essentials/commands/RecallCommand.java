@@ -1,6 +1,7 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.plugins.essentials.service.OwnTeleports;
 import com.ultikits.ultitools.annotations.command.CmdExecutor;
 import com.ultikits.ultitools.annotations.command.CmdMapping;
@@ -8,7 +9,6 @@ import com.ultikits.ultitools.annotations.command.CmdParam;
 import com.ultikits.ultitools.annotations.command.CmdSender;
 import com.ultikits.ultitools.annotations.command.CmdTarget;
 import org.bukkit.Bukkit;
-import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -33,34 +33,34 @@ public class RecallCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "<player>")
     public void recall(@CmdSender Player sender, @CmdParam("player") String playerName) {
         if (!config.isRecallEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
         Player target = Bukkit.getPlayerExact(playerName);
         if (target == null || !target.isOnline() || !HideCommand.canSee(sender, target)) {
-            sender.sendMessage(i18n("essentials.error.player_not_found_or_offline"));
+            messages.send(sender, messages.key("essentials.error.player_not_found_or_offline"));
             return;
         }
         if (target.getUniqueId().equals(sender.getUniqueId())) {
-            sender.sendMessage(i18n("essentials.recall.self"));
+            messages.send(sender, messages.key("essentials.recall.self"));
             return;
         }
         if (!OwnTeleports.teleport(target, sender.getLocation())) {
-            sender.sendMessage(i18n("essentials.recall.failed"));
+            messages.send(sender, messages.key("essentials.recall.failed"));
             return;
         }
-        sender.sendMessage(String.format(i18n("essentials.recall.success"), target.getName()));
-        target.sendMessage(String.format(i18n("essentials.recall.target"), sender.getName()));
+        messages.send(sender, messages.key("essentials.recall.success"), Arg.string("player", target.getName()));
+        messages.send(target, messages.key("essentials.recall.target"), Arg.string("player", sender.getName()));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.recall"));
+        messages.send(sender, messages.key("essentials.help.recall"));
     }
 
     @Override
-    protected List<String> suggest(Player player, Command command, String[] args) {
-        if (args.length != 1) {
+    protected List<String> suggest(CommandSender sender, String label, String[] args) {
+        if (!(sender instanceof Player player) || args.length != 1) {
             return Collections.emptyList();
         }
         return suggestOnlinePlayers(player, args[0]).stream()

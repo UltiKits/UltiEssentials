@@ -1,9 +1,5 @@
 package com.ultikits.plugins.essentials.config;
 
-import java.util.Map;
-import java.util.Objects;
-import java.util.function.Function;
-
 import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntry;
@@ -156,9 +152,6 @@ public class EssentialsConfig extends AbstractConfigEntity {
     @ConfigEntry(path = "features.scoreboard.update-interval", comment = "{essentials.config.essentials.features.scoreboard.update-interval}")
     private int scoreboardUpdateInterval = 1;
 
-    // The Java default is the title every earlier version shipped: the framework writes it for a
-    // missing key, and materializeText() then rewrites it in the server's language (maintainer
-    // decision 2026-09-25, UltiKits/UltiEssentials#26).
     @NotEmpty
     @ConfigEntry(path = "features.scoreboard.title", comment = "{essentials.config.essentials.features.scoreboard.title}")
     private String scoreboardTitle = SHIPPED_SCOREBOARD_TITLE;
@@ -280,28 +273,8 @@ public class EssentialsConfig extends AbstractConfigEntity {
 
     // ============ Config text materializer (maintainer decision 2026-09-25, UltiKits/UltiEssentials#26) ============
 
-    /** The catalogue key of the scoreboard title's text in the server's language. */
-    static final String SCOREBOARD_TITLE_KEY = "essentials.scoreboard.default_title";
-
-    /** The catalogue key of the scoreboard lines' text, one entry with the lines separated by "\n". */
-    static final String SCOREBOARD_LINES_KEY = "essentials.scoreboard.default_lines";
-
-    /** The catalogue key of the scheduled commands' text, one entry with the entries separated by "\n". */
-    static final String SCHEDULED_COMMANDS_KEY = "essentials.scheduled-commands.default_commands";
-
-    /** The catalogue key of the death-punishment commands' text, one entry with the entries separated by "\n". */
-    static final String DEATHPUNISH_COMMANDS_KEY = "essentials.deathpunish.default_commands";
-
-    /**
-     * The scoreboard title every earlier version shipped; the Java default of {@link #scoreboardTitle},
-     * and one of the values {@link #materializeText} recognises as built-in text, compared byte for byte.
-     */
     private static final String SHIPPED_SCOREBOARD_TITLE = "&6&l服务器信息";
 
-    /**
-     * The scoreboard lines every earlier version shipped; the Java default of {@link #scoreboardLines},
-     * and one of the values {@link #materializeText} recognises as built-in text, compared byte for byte.
-     */
     private static final java.util.List<String> SHIPPED_SCOREBOARD_LINES = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
         "&7欢迎, &e%player_name%",
         "&7",
@@ -315,87 +288,14 @@ public class EssentialsConfig extends AbstractConfigEntity {
         "&ewww.example.com"
     ));
 
-    /**
-     * The scheduled-command example this build ships; the Java default of {@link #scheduledCommands}, and one of
-     * the values {@link #materializeText} recognises as built-in text, compared byte for byte. Only the words
-     * after {@code say} are translated: the interval prefix and the command verb are the same in every language
-     * (maintainer decision 2026-09-25, "纳入，和其他文字同样处理").
-     * <p>
-     * Both entries use {@code say}. Earlier builds shipped {@code 600:broadcast &cReminder: follow server rules!},
-     * but {@code broadcast} is not a command on a plain Paper server (Essentials provides it), so that entry failed
-     * with an unknown command every ten minutes (maintainer decision 2026-10-14). The earlier list is deliberately
-     * no longer recognised as built-in text: a file that still holds it is operator content and is never rewritten,
-     * not even into the server's language (framework rule: operator-written configuration is never rewritten).
-     */
     private static final java.util.List<String> SHIPPED_SCHEDULED_COMMANDS = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
         "300:say Server is online!",
         "600:say Reminder: follow server rules!"
     ));
 
-    /**
-     * The death-punishment command every earlier version shipped; the Java default of
-     * {@link #deathPunishCommands}, and one of the values {@link #materializeText} recognises as built-in
-     * text, compared byte for byte. Only the word after {@code say} is translated: {@code say} and
-     * {@code {PLAYER}} are the same in every language (maintainer decision 2026-09-25, "纳入，和其他文字同样处理").
-     */
     private static final java.util.List<String> SHIPPED_DEATHPUNISH_COMMANDS = java.util.Collections.singletonList(
         "say {PLAYER} 死亡了!"
     );
-
-    /**
-     * Writes the scoreboard title and lines, the scheduled-command text and the death-punishment command
-     * text in the server's language (maintainer decision 2026-09-25, UltiKits/UltiEssentials#26): each is
-     * replaced with {@code text}'s current text when it is still built-in text -- a default an earlier
-     * version shipped, or this jar's text for it in any language -- and differs from the current text, and
-     * (for the title) fits the field's own constraints. Any other value is the operator's and is kept, and
-     * a blank {@code scoreboardTitle} or empty {@code scoreboardLines} is never materialized -- both are
-     * the operator's way to show nothing, exactly as at {@code origin/master}, and {@code @NotEmpty}
-     * already refuses a blank {@code scoreboardTitle} before this runs. Idempotent. Must run after the
-     * module's language is loaded ({@code registerSelf()} and {@code onReload(ReloadReport)}), never from a change
-     * listener; the caller saves the file when this returns {@code true}.
-     *
-     * @param text catalogue key to text in the server's language, from this jar's own catalogue
-     *             ({@code ConfigTextDefaults#jarLanguage}), so every value written is in the tracked set
-     * @return whether any value was rewritten
-     */
-    public boolean materializeText(Function<String, String> text) {
-        Map<String, Map<String, String>> jar = ConfigTextDefaults.jarCatalogues(EssentialsConfig.class);
-        boolean changed = false;
-
-        String newTitle = ConfigTextDefaults.materialize(EssentialsConfig.class, "scoreboardTitle", scoreboardTitle,
-                ConfigTextDefaults.currentText(text, "", SCOREBOARD_TITLE_KEY),
-                ConfigTextDefaults.tracked(jar, "", SCOREBOARD_TITLE_KEY, SHIPPED_SCOREBOARD_TITLE));
-        if (!Objects.equals(newTitle, scoreboardTitle)) {
-            scoreboardTitle = newTitle;
-            changed = true;
-        }
-
-        java.util.List<String> newLines = ConfigTextDefaults.materializeLines(EssentialsConfig.class, "scoreboardLines", scoreboardLines,
-                ConfigTextDefaults.currentLines(text, SCOREBOARD_LINES_KEY),
-                ConfigTextDefaults.trackedLines(jar, SCOREBOARD_LINES_KEY, SHIPPED_SCOREBOARD_LINES));
-        if (!Objects.equals(newLines, scoreboardLines)) {
-            scoreboardLines = newLines;
-            changed = true;
-        }
-
-        java.util.List<String> newScheduled = ConfigTextDefaults.materializeLines(EssentialsConfig.class, "scheduledCommands", scheduledCommands,
-                ConfigTextDefaults.currentLines(text, SCHEDULED_COMMANDS_KEY),
-                ConfigTextDefaults.trackedLines(jar, SCHEDULED_COMMANDS_KEY, SHIPPED_SCHEDULED_COMMANDS));
-        if (!Objects.equals(newScheduled, scheduledCommands)) {
-            scheduledCommands = newScheduled;
-            changed = true;
-        }
-
-        java.util.List<String> newDeathpunish = ConfigTextDefaults.materializeLines(EssentialsConfig.class, "deathPunishCommands", deathPunishCommands,
-                ConfigTextDefaults.currentLines(text, DEATHPUNISH_COMMANDS_KEY),
-                ConfigTextDefaults.trackedLines(jar, DEATHPUNISH_COMMANDS_KEY, SHIPPED_DEATHPUNISH_COMMANDS));
-        if (!Objects.equals(newDeathpunish, deathPunishCommands)) {
-            deathPunishCommands = newDeathpunish;
-            changed = true;
-        }
-
-        return changed;
-    }
 
     public EssentialsConfig() {
         super("config/essentials.yml");

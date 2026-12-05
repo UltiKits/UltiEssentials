@@ -1,6 +1,8 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.plugins.essentials.config.LobbyConfig;
 import com.ultikits.ultitools.annotations.command.*;
 import com.ultikits.ultitools.config.ConfigWriteRefusedException;
@@ -41,7 +43,7 @@ public class SetLobbyCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void setLobby(@CmdSender Player player) {
         if (!config.isLobbyEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
@@ -55,15 +57,15 @@ public class SetLobbyCommand extends BaseEssentialsCommand {
         lobbyConfig.setLobbyLocation(player.getLocation());
         try {
             lobbyConfig.saveOperatorChange(LobbyConfig.locationPaths());
-            player.sendMessage(i18n("essentials.lobby.set"));
+            messages.send(player, messages.key("essentials.lobby.set"));
         } catch (ConfigWriteRefusedException e) {
             restore(world, x, y, z, yaw, pitch);
             logNotSaved(e);
-            player.sendMessage(String.format(i18n("essentials.lobby.not_saved"), e.getReason()));
+            messages.send(player, messages.key("essentials.lobby.not_saved"), Arg.string("reason", String.valueOf(e.getReason())));
         } catch (IOException e) {
             restore(world, x, y, z, yaw, pitch);
             logNotSaved(e);
-            player.sendMessage(i18n("essentials.lobby.save_failed"));
+            messages.send(player, messages.key("essentials.lobby.save_failed"));
         }
     }
 
@@ -73,7 +75,7 @@ public class SetLobbyCommand extends BaseEssentialsCommand {
      * plan 17-72).
      */
     private void logNotSaved(IOException e) {
-        plugin.getLogger().warn(String.format(i18n("essentials.log.location_not_saved"), "/setlobby", e.getMessage()));
+        plugin.getLogger().warn(MessageText.fallback(messages, "essentials.log.location_not_saved", Arg.string("command", "/setlobby"), Arg.string("reason", String.valueOf(e.getMessage()))));
     }
 
     private void restore(String world, double x, double y, double z, double yaw, double pitch) {
@@ -87,6 +89,6 @@ public class SetLobbyCommand extends BaseEssentialsCommand {
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.setlobby"));
+        messages.send(sender, messages.key("essentials.help.setlobby"));
     }
 }

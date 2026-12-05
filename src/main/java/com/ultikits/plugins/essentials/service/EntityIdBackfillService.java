@@ -6,7 +6,10 @@ import com.ultikits.plugins.essentials.entity.ChestLockData;
 import com.ultikits.plugins.essentials.entity.HomeData;
 import com.ultikits.plugins.essentials.entity.WarpData;
 import com.ultikits.plugins.essentials.entity.base.UuidKeyedDataEntity;
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.entities.WhereCondition;
@@ -97,6 +100,9 @@ public class EntityIdBackfillService {
     private UltiToolsPlugin plugin;
 
     @Autowired
+    private Messages messages;
+
+    @Autowired
     private EssentialsConfig config;
 
     /**
@@ -124,22 +130,22 @@ public class EntityIdBackfillService {
             // operator's data, "we could not read the key that turns this off" must not mean "run it".
             // One line rather than silence either way -- "why did it not run?" has to be answerable
             // from the log, and an operator who set the key will recognise it.
-            log.info(plugin.i18n("essentials.log.repair_skipped"),
-                    config == null ? plugin.i18n("essentials.log.repair_skipped_no_config")
-                            : plugin.i18n("essentials.log.repair_skipped_disabled"));
+            String reason = config == null ? "essentials.log.repair_skipped_no_config" : "essentials.log.repair_skipped_disabled";
+            log.info(MessageText.fallback(messages, "essentials.log.repair_skipped",
+                    Arg.text("reason", com.ultikits.ultitools.text.Text.of(messages.key(reason)))));
             return report;
         }
         for (Class<? extends UuidKeyedDataEntity> type : REPAIRED_TYPES) {
             report.put(type.getSimpleName(), repair(type));
         }
-        report.log(plugin);
+        report.log(messages);
         return report;
     }
 
     private <T extends UuidKeyedDataEntity> Outcome repair(Class<T> type) {
         DataOperator<T> operator = plugin.getDataOperator(type);
         if (operator == null) {
-            log.warn(plugin.i18n("essentials.log.repair_no_operator"), type.getSimpleName());
+            log.warn(MessageText.fallback(messages, "essentials.log.repair_no_operator", Arg.string("table", String.valueOf(type.getSimpleName()))));
             return new Outcome(0, 0);
         }
         return repair(operator, type.getSimpleName());
@@ -178,17 +184,17 @@ public class EntityIdBackfillService {
                 continue;
             }
             if (uuid == null) {
-                log.warn(plugin.i18n("essentials.log.repair_no_identity"), label);
+                log.warn(MessageText.fallback(messages, "essentials.log.repair_no_identity", Arg.string("record", String.valueOf(label))));
                 skipped++;
                 continue;
             }
             if (persisted != null) {
-                log.warn(plugin.i18n("essentials.log.repair_different_key"), label, uuid, persisted);
+                log.warn(MessageText.fallback(messages, "essentials.log.repair_different_key", Arg.string("record", String.valueOf(label)), Arg.string("identity", String.valueOf(uuid)), Arg.string("stored", String.valueOf(persisted))));
                 skipped++;
                 continue;
             }
             if (occurrences.get(uuid) != 1) {
-                log.warn(plugin.i18n("essentials.log.repair_shared_identity"), occurrences.get(uuid), label, uuid);
+                log.warn(MessageText.fallback(messages, "essentials.log.repair_shared_identity", Arg.number("count", occurrences.get(uuid)), Arg.string("record", String.valueOf(label)), Arg.string("identity", String.valueOf(uuid))));
                 skipped++;
                 continue;
             }
@@ -197,7 +203,7 @@ public class EntityIdBackfillService {
                 // would collide with it. Detected from the same snapshot rather than discovered by
                 // attempting the write and catching the failure: with one transaction around the
                 // whole type, an attempted collision would roll back every record repaired with it.
-                log.warn(plugin.i18n("essentials.log.repair_key_taken"), label, uuid);
+                log.warn(MessageText.fallback(messages, "essentials.log.repair_key_taken", Arg.string("record", String.valueOf(label)), Arg.string("identity", String.valueOf(uuid))));
                 skipped++;
                 continue;
             }
@@ -242,7 +248,7 @@ public class EntityIdBackfillService {
             ((Cached) operator).flush();
             return true;
         } catch (RuntimeException e) {
-            log.error(plugin.i18n("essentials.log.repair_flush_failed"), label, e);
+            log.error(MessageText.fallback(messages, "essentials.log.repair_flush_failed", Arg.string("record", String.valueOf(label))), e);
             return false;
         }
     }
@@ -324,7 +330,7 @@ public class EntityIdBackfillService {
             keyed.removeAll(stillUnkeyed);
             int written = keyed.size();
             if (written != candidates.size()) {
-                log.error(plugin.i18n("essentials.log.repair_partial"), candidates.size(), label, written);
+                log.error(MessageText.fallback(messages, "essentials.log.repair_partial", Arg.number("attempted", candidates.size()), Arg.string("record", String.valueOf(label)), Arg.number("repaired", written)));
             }
             return written;
         } catch (Exception e) {
@@ -335,7 +341,7 @@ public class EntityIdBackfillService {
             for (T record : candidates) {
                 contents.append("\n  ").append(record.describeForRecovery());
             }
-            log.error(plugin.i18n("essentials.log.repair_rolled_back"), candidates.size(), label, contents, e);
+            log.error(MessageText.fallback(messages, "essentials.log.repair_rolled_back", Arg.number("count", candidates.size()), Arg.string("record", String.valueOf(label)), Arg.string("contents", String.valueOf(contents))), e);
             return 0;
         }
     }
@@ -410,17 +416,17 @@ public class EntityIdBackfillService {
          * record, with the reason -- so a skip-only run is not silent, it is simply not claiming a
          * write.
          */
-        void log(UltiToolsPlugin plugin) {
+        void log(Messages messages) {
             List<String> labels = new ArrayList<>(byType.keySet());
             Collections.sort(labels);
             for (String label : labels) {
                 Outcome outcome = byType.get(label);
                 if (outcome.repaired() > 0) {
-                    log.info(plugin.i18n("essentials.log.repair_type_done"), outcome.repaired(), label, outcome.skipped());
+                    log.info(MessageText.fallback(messages, "essentials.log.repair_type_done", Arg.number("count", outcome.repaired()), Arg.string("record", String.valueOf(label)), Arg.number("skipped", outcome.skipped())));
                 }
             }
             if (totalRepaired() > 0) {
-                log.info(plugin.i18n("essentials.log.repair_summary"), totalRepaired(), totalSkipped());
+                log.info(MessageText.fallback(messages, "essentials.log.repair_summary", Arg.number("repaired", totalRepaired()), Arg.number("skipped", totalSkipped())));
             }
         }
     }

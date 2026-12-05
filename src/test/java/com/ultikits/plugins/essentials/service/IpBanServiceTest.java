@@ -1,48 +1,56 @@
 package com.ultikits.plugins.essentials.service;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.BanData;
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
 import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
 import com.ultikits.plugins.essentials.utils.SilentlyFailingStore;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.interfaces.impl.data.json.SimpleJsonDataOperator;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.BanList;
-import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
-import java.util.Arrays;
+import java.util.Date;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@UltiToolsTest(UltiEssentials.class)
+@Timeout(25)
 class IpBanServiceTest {
     @TempDir Path directory;
     private BanService service;
     private EssentialsConfig config;
     private SilentlyFailingStore<BanData> store;
 
+    @Autowired
+    private Messages messages;
+
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
+    void setUp(ServerMock server) throws Exception {
+        var framework = (JavaPlugin) server.getPluginManager().getPlugin("UltiTools");
+        framework.getConfig().set("fallback-language", "en");
         config = new EssentialsConfig();
         store = new SilentlyFailingStore<>(directory.toString(), BanData.class);
         service = new BanService();
         EssentialsTestHelper.setField(service, "config", config);
-        EssentialsTestHelper.setField(service, "plugin", CatalogueText.plugin("en"));
+        EssentialsTestHelper.setField(service, "messages", messages);
         EssentialsTestHelper.setField(service, "banOperator", store);
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
     }
 
     // Reflection lets the feature's absence fail as an assertion/execution, not a compiler error.
@@ -141,25 +149,44 @@ class IpBanServiceTest {
 
     @Test
     void noOpInsertDoesNotKickOrReportSuccess() throws Exception {
-        EssentialsTestHelper.setField(service, "banOperator", spy(store));
         SimpleJsonDataOperator<BanData> noInsert = spy(store);
         doNothing().when(noInsert).insert(any(BanData.class));
         EssentialsTestHelper.setField(service, "banOperator", noInsert);
         assertThat(ban("192.0.2.1", "test")).isEqualTo("FAILED");
+        verify(noInsert).insert(any(BanData.class));
+        assertThat(store.getAll()).isEmpty();
     }
 
     @Test
-    void kicksEveryMatchingConnectionButLeavesOtherAddressesAndNullSockets() throws Exception {
-        Player first = mock(Player.class), second = mock(Player.class), other = mock(Player.class), missing = mock(Player.class);
-        when(first.getAddress()).thenReturn(new InetSocketAddress("192.0.2.1", 1000));
-        when(second.getAddress()).thenReturn(new InetSocketAddress("192.0.2.1", 2000));
-        when(other.getAddress()).thenReturn(new InetSocketAddress("192.0.2.2", 1000));
-        doReturn(Arrays.asList(first, second, other, missing)).when(EssentialsTestHelper.getMockServer()).getOnlinePlayers();
-        assertThat(ban("192.0.2.1", "griefing")).isEqualTo("SUCCESS");
-        verify(first).kickPlayer(contains("griefing"));
-        verify(second).kickPlayer(contains("griefing"));
-        verify(other, never()).kickPlayer(anyString());
-        verify(missing, never()).kickPlayer(anyString());
+    void kicksEveryMatchingConnectionButLeavesOtherAddressesAndNullSockets(ServerMock server) throws Exception {
+        if (server.getWorlds().isEmpty()) {
+            server.addSimpleWorld("ip_bans");
+        }
+        var first = new KickRecipient(server, "First");
+        var second = new KickRecipient(server, "Second");
+        server.addPlayer(first);
+        server.addPlayer(second);
+        var other = server.addPlayer("Other");
+        var missing = server.addPlayer("Missing");
+        first.setAddress(new InetSocketAddress("192.0.2.1", 1000));
+        second.setAddress(new InetSocketAddress("192.0.2.1", 2000));
+        other.setAddress(new InetSocketAddress("192.0.2.2", 1000));
+        missing.setAddress(null);
+
+        try {
+            assertThat(ban("192.0.2.1", "griefing")).isEqualTo("SUCCESS");
+            var record = service.getActiveIpBan("192.0.2.1");
+            assertThat(first.kickMessage).isEqualTo(service.formatKickMessage(record, first));
+            assertThat(second.kickMessage).isEqualTo(service.formatKickMessage(record, second));
+            assertThat(PlainTextComponentSerializer.plainText().serialize(first.kickMessage)).contains("griefing");
+            assertThat(first.isOnline()).isFalse();
+            assertThat(second.isOnline()).isFalse();
+            assertThat(other.isOnline()).isTrue();
+            assertThat(missing.isOnline()).isTrue();
+        } finally {
+            other.disconnect();
+            missing.disconnect();
+        }
     }
 
     @Test
@@ -190,13 +217,30 @@ class IpBanServiceTest {
 
     @Test
     @SuppressWarnings("deprecation")
-    void checksServerIpListWithoutChangingIt() throws Exception {
-        BanList<?> list = mock(BanList.class);
-        doReturn(list).when(EssentialsTestHelper.getMockServer()).getBanList(BanList.Type.IP);
-        when(list.isBanned("192.0.2.1")).thenReturn(true);
-        assertThat(BanService.class.getMethod("isIpBannedInServerBanList", String.class)
-                .invoke(service, "192.0.2.1")).isEqualTo(true);
-        verify(list).isBanned("192.0.2.1");
-        verifyNoMoreInteractions(list);
+    void checksServerIpListWithoutChangingIt(ServerMock server) {
+        BanList<?> list = server.getBanList(BanList.Type.IP);
+        list.addBan("192.0.2.1", "Independent ban", (Date) null, "Console");
+        try {
+            assertThat(service.isIpBannedInServerBanList("192.0.2.1")).isTrue();
+            assertThat(service.isIpBannedInServerBanList("192.0.2.2")).isFalse();
+            assertThat(list.getBanEntry("192.0.2.1").getReason()).isEqualTo("Independent ban");
+            assertThat(list.getBanEntries()).hasSize(1);
+        } finally {
+            list.pardon("192.0.2.1");
+        }
+    }
+
+    private static final class KickRecipient extends PlayerMock {
+        private Component kickMessage;
+
+        private KickRecipient(ServerMock server, String name) {
+            super(server, name);
+        }
+
+        @Override
+        public void kick(Component message) {
+            kickMessage = message;
+            super.kick(message);
+        }
     }
 }

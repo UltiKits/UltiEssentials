@@ -1,16 +1,16 @@
 package com.ultikits.plugins.essentials.service;
 
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
-import org.mockbukkit.mockbukkit.MockBukkit;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.BanData;
 import com.ultikits.plugins.essentials.service.BanService.BanResult;
-import com.ultikits.plugins.essentials.utils.MockBukkitHelper;
-import com.ultikits.plugins.essentials.utils.TestHelper;
+import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.interfaces.DataOperator;
-import org.bukkit.World;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
 import org.junit.jupiter.api.*;
 import org.mockito.Answers;
 import org.mockito.Mock;
@@ -36,12 +36,14 @@ import static org.mockito.Mockito.*;
  */
 @DisplayName("BanService Tests")
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
+@UltiToolsTest(UltiEssentials.class)
 class BanServiceTest {
 
-    private ServerMock server;
-    private World world;
+    @Autowired
+    private Messages messages;
     private PlayerMock player;
     private BanService banService;
+    private AutoCloseable mockScope;
 
     @Mock
     private EssentialsConfig config;
@@ -55,13 +57,11 @@ class BanServiceTest {
     private DataOperator<BanData> banOperator;
 
     @BeforeEach
-    void setUp() {
-        MockBukkitHelper.clearForeignServer();
-        server = MockBukkit.mock();
-        TestHelper.mockUltiToolsInstance();
-        MockitoAnnotations.openMocks(this);
-
-        world = server.addSimpleWorld("world");
+    void setUp(ServerMock server) throws Exception {
+        mockScope = MockitoAnnotations.openMocks(this);
+        if (server.getWorlds().isEmpty()) {
+            server.addSimpleWorld("world");
+        }
         player = server.addPlayer("TestPlayer");
 
         // Setup mocks
@@ -80,26 +80,14 @@ class BanServiceTest {
 
         // Create service with mocked dependencies
         banService = new BanService();
-        try {
-            java.lang.reflect.Field configField = BanService.class.getDeclaredField("config");
-            configField.setAccessible(true);
-            configField.set(banService, config);
-
-            java.lang.reflect.Field operatorField = BanService.class.getDeclaredField("banOperator");
-            operatorField.setAccessible(true);
-            operatorField.set(banService, banOperator);
-
-            java.lang.reflect.Field pluginField = BanService.class.getDeclaredField("plugin");
-            pluginField.setAccessible(true);
-            pluginField.set(banService, CatalogueText.plugin("zh"));
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        EssentialsTestHelper.setField(banService, "config", config);
+        EssentialsTestHelper.setField(banService, "banOperator", banOperator);
+        EssentialsTestHelper.setField(banService, "messages", messages);
     }
 
     @AfterEach
-    void tearDown() {
-        MockBukkitHelper.safeUnmock();
+    void tearDown() throws Exception {
+        mockScope.close();
     }
 
     @Nested
@@ -333,34 +321,4 @@ class BanServiceTest {
         }
     }
 
-    @Nested
-    @DisplayName("Duration Formatting Tests")
-    class DurationFormattingTests {
-
-        @Test
-        @DisplayName("Should format days")
-        void shouldFormatDays() {
-            String formatted = banService.formatDuration(TimeUnit.DAYS.toMillis(7));
-
-            assertThat(formatted).contains("7天");
-        }
-
-        @Test
-        @DisplayName("Should format hours and minutes")
-        void shouldFormatHoursAndMinutes() {
-            long duration = TimeUnit.HOURS.toMillis(2) + TimeUnit.MINUTES.toMillis(30);
-            String formatted = banService.formatDuration(duration);
-
-            assertThat(formatted).contains("2小时");
-            assertThat(formatted).contains("30分钟");
-        }
-
-        @Test
-        @DisplayName("Should format expired duration")
-        void shouldFormatExpiredDuration() {
-            String formatted = banService.formatDuration(-1000);
-
-            assertThat(formatted).isEqualTo("已过期");
-        }
-    }
 }

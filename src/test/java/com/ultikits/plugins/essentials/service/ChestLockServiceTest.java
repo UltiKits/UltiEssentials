@@ -1,7 +1,6 @@
 package com.ultikits.plugins.essentials.service;
 
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
-import org.mockbukkit.mockbukkit.MockBukkit;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.block.BlockMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
@@ -9,11 +8,12 @@ import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.ChestLockData;
 import com.ultikits.plugins.essentials.service.ChestLockService.LockResult;
 import com.ultikits.plugins.essentials.service.ChestLockService.UnlockResult;
-import com.ultikits.plugins.essentials.utils.MockBukkitHelper;
-import com.ultikits.plugins.essentials.utils.TestHelper;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.Query;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -41,9 +41,9 @@ import static org.mockito.Mockito.*;
  */
 @DisplayName("ChestLockService Tests")
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
+@UltiToolsTest(UltiEssentials.class)
 class ChestLockServiceTest {
 
-    private ServerMock server;
     private World world;
     private PlayerMock player;
     private ChestLockService lockService;
@@ -54,14 +54,14 @@ class ChestLockServiceTest {
     @Mock
     private DataOperator<ChestLockData> lockOperator;
 
+    @Autowired
+    private Messages messages;
+
     @SuppressWarnings("unchecked")
     private final Query<ChestLockData> storedLockQuery = mock(Query.class);
 
     @BeforeEach
-    void setUp() throws Exception {
-        MockBukkitHelper.clearForeignServer();
-        server = MockBukkit.mock();
-        TestHelper.mockUltiToolsInstance();
+    void setUp(ServerMock server) throws Exception {
         MockitoAnnotations.openMocks(this);
 
         world = server.addSimpleWorld("world");
@@ -83,7 +83,6 @@ class ChestLockServiceTest {
             // lockOperator mock makes init()'s reassignment a no-op, so the field-injection two
             // lines down still holds after init() runs.
             UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
-            lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
             lenient().when(plugin.getDataOperator(ChestLockData.class)).thenReturn(lockOperator);
             java.lang.reflect.Field pluginField = ChestLockService.class.getDeclaredField("plugin");
             pluginField.setAccessible(true);
@@ -92,6 +91,10 @@ class ChestLockServiceTest {
             java.lang.reflect.Field operatorField = ChestLockService.class.getDeclaredField("lockOperator");
             operatorField.setAccessible(true);
             operatorField.set(lockService, lockOperator);
+
+            var messagesField = ChestLockService.class.getDeclaredField("messages");
+            messagesField.setAccessible(true);
+            messagesField.set(lockService, messages);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -115,11 +118,6 @@ class ChestLockServiceTest {
 
         when(lockOperator.getAll()).thenReturn(new ArrayList<>());
         lockService.init();
-    }
-
-    @AfterEach
-    void tearDown() {
-        MockBukkitHelper.safeUnmock();
     }
 
     @Nested

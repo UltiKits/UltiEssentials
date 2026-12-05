@@ -1,208 +1,219 @@
 package com.ultikits.plugins.essentials.listener;
 
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.entity.Player;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Material;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.inventory.ItemStack;
-import org.junit.jupiter.api.*;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.*;
 
-/**
- * Tests for {@link DeathPunishListener}'s item-drop selection ({@code processItemDrop}) -- a
- * decision surface the existing {@code DeathPunishListenerMockitoTest} never reaches at all
- * (none of its tests enable {@code deathPunishItemDropEnabled}).
- * <p>
- * Note on {@code keepOtherItems}: reading the source is required here, because the flag's name
- * is the opposite of its effect. When {@code true}, the method filters {@code drops} down to
- * ONLY the items selected by the drop-chance roll (the comment directly above that line reads
- * "Keep only dropped items (remove others)"); when {@code false}, {@code retainAll} is never
- * called and the original drop list is left completely untouched. The tests below assert that
- * actual, source-verified behaviour rather than the name's intuitive-but-wrong reading.
- *
- * @author wisdomme
- * @version 1.0.0
- */
-@DisplayName("DeathPunishListener item-drop selection Tests")
+@UltiToolsTest(UltiEssentials.class)
 class DeathPunishListenerBehaviorTest {
-
-    private DeathPunishListener listener;
+    @Autowired
+    private UltiEssentials module;
+    @Autowired
     private EssentialsConfig config;
-    private DamageSource damageSource;
+    @Autowired
+    private Messages messages;
+
+    private ServerMock server;
+    private PlayerMock player;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-
-        listener = new DeathPunishListener();
-        config = new EssentialsConfig();
-        EssentialsTestHelper.setField(listener, "config", config);
-        EssentialsTestHelper.setField(listener, "plugin", CatalogueText.plugin("zh"));
-
-        // Paper 1.21's PlayerDeathEvent constructors all require a DamageSource; a mock is enough
-        // here since none of these tests assert on the death cause itself.
-        damageSource = mock(DamageSource.class);
-
+    void enableDeathPunishment(ServerMock server) {
+        this.server = server;
         config.setDeathPunishEnabled(true);
-        config.setDeathPunishWorldWhitelist(Collections.emptyList());
+        config.setDeathPunishWorldWhitelist(List.of());
         config.setDeathPunishMoneyEnabled(false);
         config.setDeathPunishExpEnabled(false);
         config.setDeathPunishCommandEnabled(false);
-        config.setDeathPunishItemDropEnabled(true);
+        config.setDeathPunishItemDropEnabled(false);
+        config.setDeathPunishItemDropChance(100.0);
+        config.setDeathPunishItemWhitelist(List.of());
+        config.setDeathPunishKeepOtherItems(false);
+        player = server.addPlayer();
+        player.setLocale(Locale.ENGLISH);
+        player.setTotalExperience(1000);
+        while (player.nextComponentMessage() != null) { }
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void disconnectPlayer() {
+        player.disconnect();
     }
 
-    private Player createDeathPlayer() {
-        Player player = EssentialsTestHelper.createMockPlayer("Steve", UUID.randomUUID());
-        org.bukkit.World world = EssentialsTestHelper.createMockWorld("world");
-        lenient().when(player.getWorld()).thenReturn(world);
-        lenient().when(player.hasPermission("ultiessentials.deathpunish.bypass")).thenReturn(false);
-        lenient().when(player.getTotalExperience()).thenReturn(0);
-        return player;
+    @ParameterizedTest
+    @CsvSource({"en, Death penalty: 1 items dropped", "zh, 死亡惩罚: 1件物品掉落"})
+    void reportsTheDropCountInThePlayersLanguage(String language, String summary) {
+        config.setDeathPunishItemDropEnabled(true);
+        player.setLocale(Locale.forLanguageTag(language));
+
+        var event = death(0, new ItemStack(Material.STONE));
+
+        assertThat(event.getDrops()).containsExactly(new ItemStack(Material.STONE));
+        assertThat(event.getItemsToKeep()).isEmpty();
+        var reply = player.nextComponentMessage();
+        assertThat(reply).isEqualTo(Component.text().append(
+                messages.render(messages.key("essentials.deathpunish.prefix"), player).color(NamedTextColor.RED),
+                Component.space(), messages.render(messages.key("essentials.deathpunish.items"), player,
+                        Arg.number("count", 1)).color(NamedTextColor.YELLOW)).build());
+        assertThat(PlainTextComponentSerializer.plainText().serialize(reply)).isEqualTo(summary);
+        assertThat(player.nextComponentMessage()).isNull();
     }
 
-    private ItemStack mockItem(org.bukkit.Material material) {
-        ItemStack item = mock(ItemStack.class);
-        lenient().when(item.getType()).thenReturn(material);
-        return item;
+    @ParameterizedTest
+    @CsvSource({"0, STONE, false", "0, STONE, true", "100, DIAMOND, false", "100, DIAMOND, true"})
+    void doesNotCountWhitelistedOrUnselectedItems(double chance, Material item, boolean keepOther) {
+        config.setDeathPunishItemDropEnabled(true);
+        config.setDeathPunishItemDropChance(chance);
+        config.setDeathPunishItemWhitelist(List.of("DIAMOND"));
+        config.setDeathPunishKeepOtherItems(keepOther);
+        var stack = new ItemStack(item, 2);
+
+        var event = death(0, stack);
+
+        assertThat(event.getDrops()).containsExactlyElementsOf(keepOther ? List.of() : List.of(stack));
+        assertThat(event.getItemsToKeep()).containsExactlyElementsOf(keepOther ? List.of(stack) : List.of());
+        assertThat(player.nextComponentMessage()).isNull();
     }
 
-    @Nested
-    @DisplayName("The summary line follows the language setting (UltiKits/UltiEssentials#26)")
-    class LanguageTests {
-
-        @Test
-        @DisplayName("under language: en the summary is English")
-        void summaryInEnglish() throws Exception {
-            EssentialsTestHelper.setField(listener, "plugin", CatalogueText.plugin("en"));
-            config.setDeathPunishItemDropChance(100.0);
-            config.setDeathPunishItemWhitelist(Collections.emptyList());
-            config.setDeathPunishKeepOtherItems(false);
-            Player player = createDeathPlayer();
-            List<ItemStack> drops = new ArrayList<>(Collections.singletonList(mockItem(org.bukkit.Material.STONE)));
-
-            listener.onPlayerDeath(new PlayerDeathEvent(player, damageSource, drops, 0, "died"));
-
-            verify(player).sendMessage(org.bukkit.ChatColor.RED + "Death penalty: " + org.bukkit.ChatColor.YELLOW
-                    + "1 items dropped");
+    @ParameterizedTest
+    @ValueSource(strings = {"disabled", "world", "permission"})
+    void skipsThePenaltyWhenItsGuardsApply(String guard) {
+        config.setDeathPunishItemDropEnabled(true);
+        config.setDeathPunishKeepOtherItems(true);
+        config.setDeathPunishItemDropChance(0);
+        switch (guard) {
+            case "disabled" -> config.setDeathPunishEnabled(false);
+            case "world" -> config.setDeathPunishWorldWhitelist(List.of(player.getWorld().getName()));
+            case "permission" -> player.addAttachment(server.getPluginManager().getPlugin("UltiTools"),
+                    "ultiessentials.deathpunish.bypass", true);
+            default -> throw new AssertionError(guard);
         }
+        var stack = new ItemStack(Material.STONE);
 
-        @Test
-        @DisplayName("under language: en nothing is sent when no penalty was applied")
-        void nothingSentWhenNothingTaken() throws Exception {
-            EssentialsTestHelper.setField(listener, "plugin", CatalogueText.plugin("en"));
-            config.setDeathPunishItemDropChance(0.0);
-            Player player = createDeathPlayer();
-            List<ItemStack> drops = new ArrayList<>(Collections.singletonList(mockItem(org.bukkit.Material.STONE)));
+        var event = death(20, stack);
 
-            listener.onPlayerDeath(new PlayerDeathEvent(player, damageSource, drops, 0, "died"));
+        assertThat(event.getDrops()).containsExactly(stack);
+        assertThat(event.getItemsToKeep()).isEmpty();
+        assertThat(event.getDroppedExp()).isEqualTo(20);
+        assertThat(player.nextComponentMessage()).isNull();
+    }
 
-            verify(player, never()).sendMessage(anyString());
+    @ParameterizedTest
+    @CsvSource({"50, 800, 300", "50, 100, 0", "100, 50, 0"})
+    void subtractsExperienceAndClampsAtZero(double percent, int originalDrop, int expectedDrop) {
+        config.setDeathPunishExpEnabled(true);
+        config.setDeathPunishExpPercent(percent);
+
+        assertThat(death(originalDrop).getDroppedExp()).isEqualTo(expectedDrop);
+        var reply = player.nextComponentMessage();
+        assertThat(reply).isNotNull();
+        assertThat(PlainTextComponentSerializer.plainText().serialize(reply))
+                .isEqualTo("Death penalty: -" + (int) (10 * percent) + " EXP");
+    }
+
+    @Test
+    void executesBothOperatorCommandsFromDiskWithThePlayerNameSubstituted() throws Exception {
+        var entries = List.of("deathprobe {PLAYER} &cCustom", "deathprobe %player% punished");
+        assertCommandsFromDisk("en", "deathprobe", entries,
+                player.getName() + " &cCustom", player.getName() + " punished");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"en, died!", "zh, 死亡了!"})
+    void rendersTheHistoricalDefaultFromDiskInTheFallbackLanguage(String fallback, String expected) throws Exception {
+        player.setLocale(fallback.equals("en") ? Locale.SIMPLIFIED_CHINESE : Locale.ENGLISH);
+        assertCommandsFromDisk(fallback, "say", List.of("say {PLAYER} 死亡了!"), player.getName() + " " + expected);
+    }
+
+    private void assertCommandsFromDisk(String fallback, String label, List<String> entries, String... expected)
+            throws Exception {
+        String commandPath = "features.deathpunish.command.commands";
+        Path file = Path.of(module.getResourceFolderPath(), "config", "essentials.yml");
+        byte[] before = Files.readAllBytes(file);
+        var framework = (JavaPlugin) server.getPluginManager().getPlugin("UltiTools");
+        var frameworkConfig = framework.getConfig();
+        var priorLanguage = frameworkConfig.get("language");
+        var priorFallback = frameworkConfig.get("fallback-language");
+        var dispatches = new ArrayList<String>();
+        var commands = server.getCommandMap();
+        var probe = new Command(label) {
+            @Override
+            public boolean execute(CommandSender sender, String alias, String[] args) {
+                assertThat(sender).isSameAs(server.getConsoleSender());
+                dispatches.add(String.join(" ", args));
+                return true;
+            }
+        };
+        assertThat(commands.register("probe", probe)).isTrue();
+        try {
+            var yaml = YamlConfiguration.loadConfiguration(file.toFile());
+            yaml.set("features.deathpunish.enabled", true);
+            yaml.set("features.deathpunish.world-whitelist", List.of());
+            yaml.set("features.deathpunish.command.enabled", true);
+            yaml.set(commandPath, entries);
+            yaml.save(file.toFile());
+            frameworkConfig.set("language", "auto");
+            frameworkConfig.set("fallback-language", fallback);
+            assertThat(server.dispatchCommand(server.getConsoleSender(), "ul reload UltiEssentials")).isTrue();
+
+            death(0);
+            assertThat(dispatches).containsExactly(expected);
+            assertThat(YamlConfiguration.loadConfiguration(file.toFile()).getStringList(commandPath))
+                    .containsExactlyElementsOf(entries);
+        } finally {
+            commands.getKnownCommands().remove(label, probe);
+            commands.getKnownCommands().remove("probe:" + label, probe);
+            Files.write(file, before);
+            frameworkConfig.set("language", priorLanguage);
+            frameworkConfig.set("fallback-language", priorFallback);
+            module.reloadSelf();
         }
     }
 
-    @Nested
-    @DisplayName("Whitelist and drop-chance selection")
-    class SelectionTests {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void sendsNothingWithoutAnAppliedPenalty(boolean moneyEnabledWithoutVault) {
+        assertThat(server.getPluginManager().getPlugin("Vault")).isNull();
+        config.setDeathPunishMoneyEnabled(moneyEnabledWithoutVault);
 
-        @Test
-        @DisplayName("A whitelisted item type is never counted toward the drop count")
-        void whitelistedItemIsSkipped() {
-            config.setDeathPunishItemDropChance(100.0); // would always be selected if not whitelisted
-            config.setDeathPunishItemWhitelist(Collections.singletonList("DIAMOND"));
-            config.setDeathPunishKeepOtherItems(false);
-
-            Player player = createDeathPlayer();
-            List<ItemStack> drops = new ArrayList<>(Collections.singletonList(mockItem(org.bukkit.Material.DIAMOND)));
-            PlayerDeathEvent event = new PlayerDeathEvent(player, damageSource, drops, 0, "died");
-
-            listener.onPlayerDeath(event);
-
-            // whitelisted item never enters toDrop, so the message never mentions any drop count
-            verify(player, never()).sendMessage(contains("物品掉落"));
-        }
-
-        @Test
-        @DisplayName("A non-whitelisted item within the drop chance is counted and reported")
-        void nonWhitelistedItemWithinChanceIsCounted() {
-            config.setDeathPunishItemDropChance(100.0); // guarantee the "within chance" branch
-            config.setDeathPunishItemWhitelist(Collections.emptyList());
-            config.setDeathPunishKeepOtherItems(false);
-
-            Player player = createDeathPlayer();
-            List<ItemStack> drops = new ArrayList<>(Collections.singletonList(mockItem(org.bukkit.Material.STONE)));
-            PlayerDeathEvent event = new PlayerDeathEvent(player, damageSource, drops, 0, "died");
-
-            listener.onPlayerDeath(event);
-
-            verify(player).sendMessage(contains("1件物品掉落"));
-        }
-
-        @Test
-        @DisplayName("A drop chance of zero never counts any non-whitelisted item")
-        void zeroChanceNeverCounts() {
-            config.setDeathPunishItemDropChance(0.0); // guarantee the "outside chance" branch
-            config.setDeathPunishItemWhitelist(Collections.emptyList());
-            config.setDeathPunishKeepOtherItems(false);
-
-            Player player = createDeathPlayer();
-            List<ItemStack> drops = new ArrayList<>(Collections.singletonList(mockItem(org.bukkit.Material.STONE)));
-            PlayerDeathEvent event = new PlayerDeathEvent(player, damageSource, drops, 0, "died");
-
-            listener.onPlayerDeath(event);
-
-            verify(player, never()).sendMessage(contains("物品掉落"));
-        }
+        assertThat(death(20).getDroppedExp()).isEqualTo(20);
+        assertThat(player.nextComponentMessage()).isNull();
     }
 
-    @Nested
-    @DisplayName("keepOtherItems drop-list mutation")
-    class KeepOtherItemsTests {
-
-        @Test
-        @DisplayName("keepOtherItems=false leaves the original drop list completely untouched")
-        void keepOtherItemsFalseLeavesListUntouched() {
-            config.setDeathPunishItemDropChance(0.0); // this item is never selected into toDrop
-            config.setDeathPunishItemWhitelist(Collections.emptyList());
-            config.setDeathPunishKeepOtherItems(false);
-
-            Player player = createDeathPlayer();
-            ItemStack notSelected = mockItem(org.bukkit.Material.STONE);
-            List<ItemStack> drops = new ArrayList<>(Collections.singletonList(notSelected));
-            PlayerDeathEvent event = new PlayerDeathEvent(player, damageSource, drops, 0, "died");
-
-            listener.onPlayerDeath(event);
-
-            // retainAll is never called: the un-selected item stays in the drop list
-            assertThat(event.getDrops()).contains(notSelected);
-        }
-
-        @Test
-        @DisplayName("keepOtherItems=true filters the drop list down to only the selected items")
-        void keepOtherItemsTrueFiltersToSelectedOnly() {
-            config.setDeathPunishItemDropChance(0.0); // this item is never selected into toDrop
-            config.setDeathPunishItemWhitelist(Collections.emptyList());
-            config.setDeathPunishKeepOtherItems(true);
-
-            Player player = createDeathPlayer();
-            ItemStack notSelected = mockItem(org.bukkit.Material.STONE);
-            List<ItemStack> drops = new ArrayList<>(Collections.singletonList(notSelected));
-            PlayerDeathEvent event = new PlayerDeathEvent(player, damageSource, drops, 0, "died");
-
-            listener.onPlayerDeath(event);
-
-            // retainAll(toDrop) removes the un-selected item, since toDrop is empty
-            assertThat(event.getDrops()).doesNotContain(notSelected);
-        }
+    private PlayerDeathEvent death(int exp, ItemStack... drops) {
+        var event = new PlayerDeathEvent(player, DamageSource.builder(DamageType.GENERIC).build(),
+                new ArrayList<>(List.of(drops)), exp, Component.text("died"), true);
+        server.getPluginManager().callEvent(event);
+        return event;
     }
 }

@@ -1,173 +1,202 @@
 package com.ultikits.plugins.essentials.service;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.TaskState;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.time.TestTime;
+import com.ultikits.ultitools.text.Messages;
 import me.clip.placeholderapi.PlaceholderAPI;
-import org.bukkit.entity.Player;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
-import org.bukkit.scheduler.BukkitScheduler;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Scoreboard;
-import org.bukkit.scoreboard.ScoreboardManager;
 import org.bukkit.scoreboard.Team;
-import org.junit.jupiter.api.*;
-import org.mockito.MockedStatic;
-
-import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
-/**
- * Tests for {@link NamePrefixService} decisions the existing {@code NamePrefixServiceMockitoTest}
- * does not reach: {@code init()} is never called there (fields are injected directly via
- * reflection), {@code parsePlaceholders}'s PlaceholderAPI-present branch is never taken, and the
- * suffix-truncation path mirrors the existing prefix-truncation test but is itself untested.
- *
- * @author wisdomme
- * @version 1.0.0
- */
-@DisplayName("NamePrefixService init/parsePlaceholders/suffix-truncation Tests")
+@UltiToolsTest(UltiEssentials.class)
 class NamePrefixServiceBehaviorTest {
-
+    @Autowired
+    private Messages messages;
+    @Autowired
+    private Scheduler scheduler;
     private NamePrefixService service;
     private EssentialsConfig config;
-    private Scoreboard mainScoreboard;
-    private BukkitScheduler scheduler;
+    private Scoreboard main;
+    private PlayerMock player;
+    private TestTime time;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-
+    void setUp(ServerMock server) throws Exception {
         config = new EssentialsConfig();
-
-        ScoreboardManager scoreboardManager = mock(ScoreboardManager.class);
-        mainScoreboard = mock(Scoreboard.class);
-        when(scoreboardManager.getMainScoreboard()).thenReturn(mainScoreboard);
-        when(EssentialsTestHelper.getMockServer().getScoreboardManager()).thenReturn(scoreboardManager);
-
-        scheduler = EssentialsTestHelper.getMockServer().getScheduler();
-        BukkitTask mockTask = mock(BukkitTask.class);
-        lenient().when(scheduler.runTaskTimer(any(Plugin.class), any(Runnable.class), anyLong(), anyLong()))
-                .thenReturn(mockTask);
-
         config.setNamePrefixEnabled(true);
-
+        config.setNamePrefixFormat("&aPrefix ");
+        config.setNameSuffixFormat(" Suffix");
         service = new NamePrefixService();
         EssentialsTestHelper.setField(service, "config", config);
-        EssentialsTestHelper.setField(service, "scoreboard", mainScoreboard);
+        EssentialsTestHelper.setField(service, "messages", messages);
+        EssentialsTestHelper.setField(service, "scheduler", scheduler);
+        main = server.getScoreboardManager().getMainScoreboard();
+        time = new TestTime(server);
+        player = server.addPlayer();
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void quit() {
+        service.shutdown();
+        player.disconnect();
     }
 
-    @Nested
-    @DisplayName("init")
-    class InitTests {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void onlyStartsTheTaskWhenEnabled(boolean enabled) throws Exception {
+        config.setNamePrefixEnabled(enabled);
+        service.init();
 
-        @Test
-        @DisplayName("A disabled feature never starts the update task")
-        void disabledFeatureNeverStartsUpdateTask() {
-            config.setNamePrefixEnabled(false);
-
-            service.init();
-
-            verify(scheduler, never()).runTaskTimer(any(Plugin.class), any(Runnable.class), anyLong(), anyLong());
+        if (enabled) {
+            assertThat(updateTask().state()).isEqualTo(TaskState.SCHEDULED);
+        } else {
+            assertThat(updateTask()).isNull();
+            service.updatePlayer(player);
         }
-
-        @Test
-        @DisplayName("An enabled feature starts the update task")
-        void enabledFeatureStartsUpdateTask() {
-            when(EssentialsTestHelper.getMockServer().getPluginManager().getPlugin("UltiTools"))
-                    .thenReturn(mock(Plugin.class));
-            config.setNamePrefixEnabled(true);
-
-            service.init();
-
-            verify(scheduler, times(1)).runTaskTimer(any(Plugin.class), any(Runnable.class), anyLong(), anyLong());
-        }
+        time.advanceTicks(19);
+        assertThat(main.getEntryTeam(player.getName())).isNull();
+        time.advanceTicks(1);
+        assertThat(main.getEntryTeam(player.getName()) != null).isEqualTo(enabled);
     }
 
-    @Nested
-    @DisplayName("parsePlaceholders (via updatePlayer)")
-    class ParsePlaceholdersTests {
+    @Test
+    void createsUpdatesAndReusesThePlayersTeam() {
+        service.init();
+        service.updatePlayer(player);
 
-        @Test
-        @DisplayName("When PlaceholderAPI is installed, the prefix format is delegated to it")
-        void delegatesToPlaceholderApiWhenInstalled() {
-            Team team = mock(Team.class);
-            when(mainScoreboard.getTeam(anyString())).thenReturn(null);
-            when(mainScoreboard.registerNewTeam(anyString())).thenReturn(team);
-            when(team.hasEntry(anyString())).thenReturn(false);
-            config.setNamePrefixFormat("%player_name%'s prefix");
+        Team team = main.getEntryTeam(player.getName());
+        assertThat(team.prefix()).isEqualTo(Component.text("Prefix ", net.kyori.adventure.text.format.NamedTextColor.GREEN));
+        assertThat(team.suffix()).isEqualTo(Component.text(" Suffix"));
+        assertThat(team.getEntries()).containsExactly(player.getName());
+        config.setNamePrefixFormat("New");
+        service.updatePlayer(player);
 
-            PluginManager pluginManager = EssentialsTestHelper.getMockServer().getPluginManager();
-            when(pluginManager.getPlugin("PlaceholderAPI")).thenReturn(mock(Plugin.class));
-
-            Player player = EssentialsTestHelper.createMockPlayer("Steve", UUID.randomUUID());
-
-            try (MockedStatic<PlaceholderAPI> papi = mockStatic(PlaceholderAPI.class)) {
-                papi.when(() -> PlaceholderAPI.setPlaceholders(eq(player), anyString()))
-                        .thenReturn("PAPI-RESOLVED");
-
-                service.updatePlayer(player);
-
-                papi.verify(() -> PlaceholderAPI.setPlaceholders(eq(player), anyString()), atLeastOnce());
-                verify(team).setPrefix("PAPI-RESOLVED");
-            }
-        }
-
-        @Test
-        @DisplayName("With PlaceholderAPI installed, the module's own %player_name% is still filled, before PlaceholderAPI runs (#59)")
-        void fillsItsOwnPlaceholderBeforePlaceholderApi() {
-            Team team = mock(Team.class);
-            when(mainScoreboard.getTeam(anyString())).thenReturn(null);
-            when(mainScoreboard.registerNewTeam(anyString())).thenReturn(team);
-            config.setNamePrefixFormat("[%player_name%] %vault_rank% ");
-
-            PluginManager pluginManager = EssentialsTestHelper.getMockServer().getPluginManager();
-            when(pluginManager.getPlugin("PlaceholderAPI")).thenReturn(mock(Plugin.class));
-
-            Player player = EssentialsTestHelper.createMockPlayer("Steve", UUID.randomUUID());
-
-            try (MockedStatic<PlaceholderAPI> papi = mockStatic(PlaceholderAPI.class)) {
-                // PlaceholderAPI resolves only its own placeholder and leaves anything else as it is.
-                papi.when(() -> PlaceholderAPI.setPlaceholders(eq(player), anyString()))
-                        .thenAnswer(inv -> inv.<String>getArgument(1).replace("%vault_rank%", "VIP"));
-
-                service.updatePlayer(player);
-
-                verify(team).setPrefix("[Steve] VIP ");
-            }
-        }
+        assertThat(main.getEntryTeam(player.getName())).isSameAs(team);
+        assertThat(team.getEntries()).containsExactly(player.getName());
+        assertThat(team.prefix()).isEqualTo(Component.text("New"));
     }
 
-    @Nested
-    @DisplayName("Suffix truncation")
-    class SuffixTruncationTests {
+    @Test
+    void usesAnExistingTeamWithoutReplacingItOrDroppingOtherEntries() {
+        Team team = main.registerNewTeam("up_" + player.getUniqueId().toString().substring(0, 8));
+        team.addEntry(player.getName());
+        team.addEntry("Other");
+        service.init();
+        service.updatePlayer(player);
 
-        @Test
-        @DisplayName("A suffix longer than 64 characters is truncated to 64")
-        void longSuffixIsTruncated() {
-            Team team = mock(Team.class);
-            when(mainScoreboard.getTeam(anyString())).thenReturn(null);
-            when(mainScoreboard.registerNewTeam(anyString())).thenReturn(team);
-            when(team.hasEntry(anyString())).thenReturn(false);
-            config.setNameSuffixFormat("b".repeat(100));
+        assertThat(main.getEntryTeam(player.getName())).isSameAs(team);
+        assertThat(team.getEntries()).containsExactlyInAnyOrder(player.getName(), "Other");
+    }
 
-            Player player = EssentialsTestHelper.createMockPlayer("Steve", UUID.randomUUID());
+    @Test
+    void truncatesBothPrefixAndSuffixToExactlySixtyFourCharacters() {
+        config.setNamePrefixFormat("p".repeat(100));
+        config.setNameSuffixFormat("s".repeat(100));
+        service.init();
+        service.updatePlayer(player);
+
+        Team team = main.getEntryTeam(player.getName());
+        assertThat(team.prefix()).isEqualTo(Component.text("p".repeat(64)));
+        assertThat(team.suffix()).isEqualTo(Component.text("s".repeat(64)));
+    }
+
+    @Test
+    void fillsOwnPlaceholdersBeforeDelegatingToPlaceholderApi() {
+        config.setNamePrefixFormat("[%player_name%] %vault_rank% ");
+        service.init();
+        var plugins = mock(PluginManager.class);
+        when(plugins.getPlugin("PlaceholderAPI")).thenReturn(mock(Plugin.class));
+        try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS); var papi = mockStatic(PlaceholderAPI.class)) {
+            bukkit.when(Bukkit::getPluginManager).thenReturn(plugins);
+            papi.when(() -> PlaceholderAPI.setPlaceholders(eq(player), anyString())).thenAnswer(call ->
+                    call.<String>getArgument(1).replace("%vault_rank%", "VIP"));
 
             service.updatePlayer(player);
 
-            // Exact length (and exact value), not "at most 64" -- NamePrefixService.java does an
-            // exact substring(0, 64), so any truncation short of 64 would still satisfy a "<= 64"
-            // check while visibly breaking the feature.
-            String expected = "b".repeat(100).substring(0, 64);
-            verify(team).setSuffix(argThat(suffix -> suffix.length() == 64 && suffix.equals(expected)));
+            papi.verify(() -> PlaceholderAPI.setPlaceholders(player, "[" + player.getName() + "] %vault_rank% "));
+            assertThat(main.getEntryTeam(player.getName()).prefix())
+                    .isEqualTo(Component.text("[" + player.getName() + "] VIP "));
         }
+    }
+
+    @Test
+    void removesTheEntryButLeavesItsTeamRegistered() {
+        service.init();
+        service.removePlayer(player);
+        assertThat(main.getEntryTeam(player.getName())).isNull();
+        service.updatePlayer(player);
+        Team team = main.getEntryTeam(player.getName());
+
+        service.removePlayer(player);
+
+        assertThat(main.getEntryTeam(player.getName())).isNull();
+        assertThat(main.getTeam(team.getName())).isSameAs(team);
+    }
+
+    @Test
+    void shutdownCancelsTheCurrentTaskAndPreventsALateJoinUpdate() throws Exception {
+        service.shutdown();
+        service.reload();
+        service.updatePlayer(player);
+        var task = updateTask();
+        var team = main.getEntryTeam(player.getName());
+
+        service.shutdown();
+        service.updatePlayer(player);
+        time.advanceTicks(40);
+
+        assertThat(task.state()).isEqualTo(TaskState.CANCELLED);
+        assertThat(main.getEntryTeam(player.getName())).isNull();
+        assertThat(main.getTeam(team.getName())).isSameAs(team);
+        assertThat(team.getEntries()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void reloadStartsANewTaskOnlyIfTheFeatureIsEnabled(boolean enabled) throws Exception {
+        service.init();
+        var previous = updateTask();
+        config.setNamePrefixEnabled(enabled);
+
+        service.reload();
+        time.advanceTicks(20);
+
+        assertThat(previous.state()).isEqualTo(TaskState.CANCELLED);
+        if (enabled) {
+            assertThat(updateTask()).isNotSameAs(previous);
+            assertThat(main.getEntryTeam(player.getName())).isNotNull();
+        } else {
+            assertThat(updateTask()).isNull();
+            assertThat(main.getEntryTeam(player.getName())).isNull();
+        }
+    }
+
+    private TaskHandle updateTask() throws Exception {
+        return (TaskHandle) EssentialsTestHelper.getField(service, "updateTask");
     }
 }

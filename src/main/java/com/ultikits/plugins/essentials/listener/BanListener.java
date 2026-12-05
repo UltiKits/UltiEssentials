@@ -1,5 +1,7 @@
 package com.ultikits.plugins.essentials.listener;
 
+import net.kyori.adventure.audience.Audience;
+
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.BanData;
 import com.ultikits.plugins.essentials.service.BanService;
@@ -48,7 +50,7 @@ public class BanListener implements Listener {
         BanData activeBan = banService.getActiveBan(playerUuid);
         if (activeBan != null) {
             event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, 
-                banService.formatKickMessage(activeBan));
+                banService.formatKickMessage(activeBan, Audience.empty()));
             return;
         }
 
@@ -56,7 +58,7 @@ public class BanListener implements Listener {
         BanData ipBan = banService.getActiveIpBan(ipAddress);
         if (ipBan != null) {
             event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, 
-                banService.formatKickMessage(ipBan));
+                banService.formatKickMessage(ipBan, Audience.empty()));
         }
     }
 }

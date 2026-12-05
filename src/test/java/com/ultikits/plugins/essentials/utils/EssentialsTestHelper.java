@@ -1,6 +1,5 @@
 package com.ultikits.plugins.essentials.utils;
 
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
 import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.ultitools.interfaces.DataOperator;
@@ -46,6 +45,7 @@ public final class EssentialsTestHelper {
     private static UltiEssentials mockPlugin;
     private static PluginLogger mockLogger;
     private static Server mockServer;
+    private static Server previousServer;
 
     /**
      * Set up UltiEssentials mock and Bukkit server.
@@ -55,16 +55,13 @@ public final class EssentialsTestHelper {
      */
     @SuppressWarnings("unchecked")
     public static void setUp() throws Exception {
+        previousServer = org.bukkit.Bukkit.getServer();
         // Mock UltiEssentials (no longer a singleton after v6.2.0 migration)
         mockPlugin = mock(UltiEssentials.class);
 
         // Mock logger
         mockLogger = mock(PluginLogger.class);
         lenient().when(mockPlugin.getLogger()).thenReturn(mockLogger);
-
-        // i18n answers from the real shipped zh catalogue (a server on the default language: zh)
-        lenient().when(mockPlugin.i18n(anyString()))
-                .thenAnswer(CatalogueText.answer("zh"));
 
         // Mock getDataOperator
         lenient().when(mockPlugin.getDataOperator(any()))
@@ -105,11 +102,15 @@ public final class EssentialsTestHelper {
      * Clean up test state.
      */
     public static void tearDown() throws Exception {
+        if (mockServer != null && org.bukkit.Bukkit.getServer() == mockServer) {
+            setStaticField(org.bukkit.Bukkit.class, "server", previousServer);
+        }
+        previousServer = null;
+        mockServer = null;
         // UltiEssentials v6.2.0+ doesn't use a singleton pattern
         // Just null out our mock reference
         mockPlugin = null;
         mockLogger = null;
-        // Don't null out Bukkit.server - other tests may need it
     }
 
     public static UltiEssentials getMockPlugin() {

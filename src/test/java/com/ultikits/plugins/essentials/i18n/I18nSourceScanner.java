@@ -91,7 +91,7 @@ final class I18nSourceScanner {
     static final int FULLWIDTH_LAST = 0xFFEF;
 
     /** Method names whose argument is a catalogue key. */
-    static final Set<String> KEY_METHODS = new HashSet<>(Arrays.asList("i18n", "getLocalizedText"));
+    static final Set<String> KEY_METHODS = Set.of("i18n", "getLocalizedText", "key");
 
     private I18nSourceScanner() {
     }
@@ -540,10 +540,16 @@ final class I18nSourceScanner {
         @Override
         public Void visitMethodInvocation(MethodInvocationTree node, Void p) {
             String name = simpleName(node.getMethodSelect());
-            if (name != null && KEY_METHODS.contains(name)) {
-                List<? extends ExpressionTree> args = node.getArguments();
-                if (args.size() == 1 || args.size() == 2) {
-                    ExpressionTree key = args.get(args.size() - 1);
+            List<? extends ExpressionTree> args = node.getArguments();
+            int helperIndex = switch (node.getMethodSelect().toString()) {
+                case "MessageText.fallback", "ConfigTextDefaults.commands" -> 1;
+                case "ConfigTextDefaults.render" -> 2;
+                default -> -1;
+            };
+            if (helperIndex >= 0 || (name != null && KEY_METHODS.contains(name))) {
+                int index = helperIndex >= 0 ? helperIndex : args.size() - 1;
+                if (index >= 0 && index < args.size() && (helperIndex >= 0 || args.size() <= 2)) {
+                    ExpressionTree key = args.get(index);
                     boolean passThrough = key instanceof IdentifierTree
                             && forwardsWrapperParameter(((IdentifierTree) key).getName().toString());
                     addSite(SiteKind.CALL, line(node), key, passThrough);
@@ -558,7 +564,7 @@ final class I18nSourceScanner {
         @Override
         public Void visitMemberReference(MemberReferenceTree node, Void p) {
             String name = node.getName().toString();
-            if (KEY_METHODS.contains(name)) {
+            if (KEY_METHODS.contains(name) || "MessageText::fallback".equals(node.toString())) {
                 out.sites.add(new KeySite(SiteKind.METHOD_REFERENCE, line(node), null, "::" + name, false));
             }
             return super.visitMemberReference(node, p);
@@ -645,16 +651,24 @@ final class I18nSourceScanner {
         }
 
         /**
-         * True when the innermost enclosing method is named {@code i18n}, {@code argument} is its
-         * last parameter, and its body never assigns that parameter.
+         * True for a scanned wrapper call whose key parameter is forwarded without reassignment.
          */
         private boolean forwardsWrapperParameter(String argument) {
             MethodTree m = methods.peek();
-            if (m == null || !m.getName().contentEquals("i18n") || m.getParameters().isEmpty()
-                    || m.getBody() == null) {
+            if (m == null || m.getParameters().isEmpty() || m.getBody() == null) {
                 return false;
             }
-            String parameter = m.getParameters().get(m.getParameters().size() - 1).getName().toString();
+            String method = m.getName().toString();
+            int keyIndex = switch (classNames.peek() + "#" + method) {
+                case "com.ultikits.plugins.essentials.utils.MessageText#fallback",
+                     "com.ultikits.plugins.essentials.config.ConfigTextDefaults#commands" -> 1;
+                case "com.ultikits.plugins.essentials.config.ConfigTextDefaults#render" -> 2;
+                default -> "i18n".equals(method) ? m.getParameters().size() - 1 : -1;
+            };
+            if (keyIndex < 0 || keyIndex >= m.getParameters().size()) {
+                return false;
+            }
+            String parameter = m.getParameters().get(keyIndex).getName().toString();
             return parameter.equals(argument) && !assigns(m.getBody(), parameter);
         }
     }

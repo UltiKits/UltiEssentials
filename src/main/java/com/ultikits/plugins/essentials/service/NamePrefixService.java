@@ -1,17 +1,20 @@
 package com.ultikits.plugins.essentials.service;
 
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.Ticks;
 import com.ultikits.ultitools.annotations.Service;
 import lombok.extern.slf4j.Slf4j;
 import me.clip.placeholderapi.PlaceholderAPI;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
@@ -29,15 +32,19 @@ import java.util.*;
 @Slf4j
 @Service
 public class NamePrefixService {
-    
+
     @Autowired
     private EssentialsConfig config;
 
     @Autowired
     private UltiToolsPlugin plugin;
 
-    private Plugin bukkitPlugin;
-    private BukkitTask updateTask;
+    @Autowired
+    private Messages messages;
+
+    @Autowired
+    private Scheduler scheduler;
+    private TaskHandle updateTask;
     private Scoreboard scoreboard;
 
     // Set by shutdown() and cleared again only by reload(): once the module is unloaded, a delayed
@@ -50,17 +57,16 @@ public class NamePrefixService {
 
     // Players whose prefix update is currently failing, so the update task logs each failure once.
     private final RepeatedFailureFilter<UUID> updateFailures = new RepeatedFailureFilter<>();
-    
+
     // Player teams
     private final Map<UUID, Team> playerTeams = new HashMap<>();
-    
+
     /**
      * Initializes the name prefix service.
      * Automatically called by the IoC container after construction.
      */
     @PostConstruct
     public void init() {
-        this.bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
 
         if (!config.isNamePrefixEnabled()) {
             return;
@@ -69,7 +75,7 @@ public class NamePrefixService {
         scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
         startUpdateTask();
     }
-    
+
     /**
      * Starts the update task.
      */
@@ -77,15 +83,12 @@ public class NamePrefixService {
         if (updateTask != null) {
             updateTask.cancel();
         }
-        
-        updateTask = new BukkitRunnable() {
-            @Override
-            public void run() {
-                updateAllPlayers();
-            }
-        }.runTaskTimer(bukkitPlugin, 20L, config.getNamePrefixUpdateInterval() * 20L);
+
+        updateTask = scheduler.global().runRepeating(Ticks.of(20L), Ticks.of(config.getNamePrefixUpdateInterval() * 20L), handle -> {
+            updateAllPlayers();
+        });
     }
-    
+
     /**
      * Updates name prefix/suffix for all online players.
      */
@@ -114,15 +117,15 @@ public class NamePrefixService {
                 playerTeams.remove(uuid);
             }
             if (updateFailures.firstFailure(uuid)) {
-                failureLog.error(plugin.i18n("essentials.log.name_prefix_failed"), player.getName(), e);
+                failureLog.error(MessageText.fallback(messages, "essentials.log.name_prefix_failed", Arg.string("player", String.valueOf(player.getName()))), e);
             }
             return;
         }
         if (updateFailures.recovered(uuid)) {
-            failureLog.info(plugin.i18n("essentials.log.name_prefix_recovered"), player.getName());
+            failureLog.info(MessageText.fallback(messages, "essentials.log.name_prefix_recovered", Arg.string("player", String.valueOf(player.getName()))));
         }
     }
-    
+
     /**
      * Updates name prefix/suffix for a player.
      */
@@ -132,9 +135,9 @@ public class NamePrefixService {
             // nothing clears any more (UltiKits/UltiEssentials#51).
             return;
         }
-        
+
         UUID uuid = player.getUniqueId();
-        
+
         // Get or create team
         Team team = playerTeams.get(uuid);
         if (team == null) {
@@ -145,34 +148,34 @@ public class NamePrefixService {
             }
             playerTeams.put(uuid, team);
         }
-        
+
         // Add player to team
         if (!team.hasEntry(player.getName())) {
             team.addEntry(player.getName());
         }
-        
+
         // Set prefix
         String prefix = config.getNamePrefixFormat();
         prefix = parsePlaceholders(player, prefix);
-        prefix = colorize(prefix);
-        
+        prefix = MessageText.legacyCodes(prefix);
+
         // Truncate if too long (16 chars limit for older versions, 64 for newer)
         if (prefix.length() > 64) {
             prefix = prefix.substring(0, 64);
         }
-        team.setPrefix(prefix);
-        
+        team.prefix(LegacyComponentSerializer.legacySection().deserialize(prefix));
+
         // Set suffix
         String suffix = config.getNameSuffixFormat();
         suffix = parsePlaceholders(player, suffix);
-        suffix = colorize(suffix);
-        
+        suffix = MessageText.legacyCodes(suffix);
+
         if (suffix.length() > 64) {
             suffix = suffix.substring(0, 64);
         }
-        team.setSuffix(suffix);
+        team.suffix(LegacyComponentSerializer.legacySection().deserialize(suffix));
     }
-    
+
     private static String teamNameFor(UUID uuid) {
         return "up_" + uuid.toString().substring(0, 8);
     }
@@ -194,13 +197,13 @@ public class NamePrefixService {
         UUID uuid = player.getUniqueId();
         updateFailures.forget(uuid);
         Team team = playerTeams.remove(uuid);
-        
+
         if (team != null) {
             team.removeEntry(player.getName());
             // Don't unregister team, just remove entry
         }
     }
-    
+
     /**
      * Fills this module's own {@code %player_name%}, then PlaceholderAPI's placeholders when it is
      * installed (UltiKits/UltiEssentials#59).
@@ -212,14 +215,8 @@ public class NamePrefixService {
         }
         return filled;
     }
-    
-    /**
-     * Colorizes a string with color codes.
-     */
-    private String colorize(String text) {
-        return ChatColor.translateAlternateColorCodes('&', text);
-    }
-    
+
+
     /**
      * Shuts down the service.
      */
@@ -229,7 +226,7 @@ public class NamePrefixService {
             updateTask.cancel();
             updateTask = null;
         }
-        
+
         // Clean up teams, one at a time: a team that can no longer be cleared (for example removed with
         // the vanilla team command) must not keep the others populated.
         for (Map.Entry<UUID, Team> recorded : playerTeams.entrySet()) {
@@ -242,13 +239,13 @@ public class NamePrefixService {
                 // Name the player when they are online; only the UUID is known otherwise.
                 Player player = Bukkit.getPlayer(recorded.getKey());
                 Object who = player != null ? player.getName() : recorded.getKey();
-                failureLog.error(plugin.i18n("essentials.log.name_prefix_clear_failed"), who, e);
+                failureLog.error(MessageText.fallback(messages, "essentials.log.name_prefix_clear_failed", Arg.string("player", String.valueOf(who))), e);
             }
         }
         playerTeams.clear();
         updateFailures.clear();
     }
-    
+
     /**
      * Reloads the service.
      */

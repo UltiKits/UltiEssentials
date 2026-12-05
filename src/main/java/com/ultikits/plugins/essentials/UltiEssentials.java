@@ -1,8 +1,5 @@
 package com.ultikits.plugins.essentials;
 
-import com.ultikits.plugins.essentials.config.ConfigTextDefaults;
-import com.ultikits.plugins.essentials.config.MotdConfig;
-import com.ultikits.plugins.essentials.config.TabBarConfig;
 import com.ultikits.plugins.essentials.commands.HideCommand;
 import com.ultikits.plugins.essentials.commands.WildCommand;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
@@ -13,12 +10,14 @@ import com.ultikits.plugins.essentials.service.ScheduledCommandService;
 import com.ultikits.plugins.essentials.service.ScoreboardService;
 import com.ultikits.plugins.essentials.service.TeleportService;
 import com.ultikits.plugins.essentials.service.TpaService;
-import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.ReloadReport;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.UltiToolsModule;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 
-import java.io.IOException;
 import java.util.function.Consumer;
 
 /**
@@ -38,11 +37,12 @@ import java.util.function.Consumer;
  * against the re-read values, so their enable flags, intervals and command list apply without a
  * restart (UltiKits/UltiEssentials#28); a service that does not restart is reported to the sender as
  * a partial reload (UltiKits/UltiEssentials#66). Start-up and every reload also warn about any setting this module
- * has removed that is still in the operator's file (UltiKits/UltiEssentials#27). Unloading it, for
- * example with {@code /upm uninstall UltiEssentials}, runs {@link #onUnregister()} first, which
+ * has removed that is still in the operator's file (UltiKits/UltiEssentials#27). Actual module
+ * teardown runs {@link #onUnregister()} first, which
  * stops every repeating task this module started (UltiKits/UltiEssentials#43) and every pending
  * teleport request's expiry (UltiKits/UltiEssentials#51), and then the
- * framework's command and listener unregistration.
+ * framework's command and listener unregistration. In 7.1.0 {@code /upm uninstall} only queues
+ * removal for the next restart.
  * </p>
  *
  * @author wisdommen
@@ -52,17 +52,15 @@ import java.util.function.Consumer;
 @UltiToolsModule(scanBasePackages = {"com.ultikits.plugins.essentials"})
 public class UltiEssentials extends UltiToolsPlugin {
 
+    @Autowired
+    private Messages messages;
+
     @Override
     public boolean registerSelf() {
         // All services are automatically initialized by IoC container via @PostConstruct
         repairStoredPrimaryKeys();
         warnAboutRemovedSettings();
-        if (writeConfigTextInServerLanguage()) {
-            // The container's @PostConstruct pass scheduled the commands before this point, each task
-            // holding the text it was scheduled with; restart them so they send the text just written.
-            reloadService(ScheduledCommandService.class, ScheduledCommandService::reload, null);
-        }
-        getLogger().info(i18n("essentials.log.enabled"));
+        getLogger().info(MessageText.fallback(messages, "essentials.log.enabled"));
         return true;
     }
 
@@ -81,56 +79,13 @@ public class UltiEssentials extends UltiToolsPlugin {
     private void repairStoredPrimaryKeys() {
         EntityIdBackfillService repair = getContext().getBean(EntityIdBackfillService.class);
         if (repair == null) {
-            getLogger().warn(i18n("essentials.log.repair_unavailable"));
+            getLogger().warn(MessageText.fallback(messages, "essentials.log.repair_unavailable"));
             return;
         }
         try {
             repair.run();
         } catch (RuntimeException e) {
-            getLogger().error(e, i18n("essentials.log.repair_failed"));
-        }
-    }
-
-    /**
-     * Writes the scoreboard title and lines, the tab-list header and footer, the MOTD lines, the
-     * scheduled-command text and the death-punishment command text in the server's language, when each
-     * is still built-in text -- a default an earlier version shipped, or this jar's own text for it in
-     * any language -- and saves the file(s) that changed; any other value is the operator's and is kept
-     * (maintainer decision 2026-09-25, UltiKits/UltiEssentials#26). Runs at start-up and on every
-     * {@code /ul reload}, after the framework has re-read the configuration and rebuilt the language;
-     * idempotent, so a second call writes nothing.
-     * <p>
-     * 计分板标题/内容、Tab 栏头尾、MOTD、定时命令与死亡惩罚命令中的内置文本按服务器语言写入并保存；运维自定义的值保留。
-     *
-     * @return whether {@code config/essentials.yml}'s values changed, which includes the scheduled-command
-     *         text the running tasks were scheduled with
-     */
-    private boolean writeConfigTextInServerLanguage() {
-        EssentialsConfig essentials = getContext().getBean(EssentialsConfig.class);
-        boolean essentialsChanged = essentials != null
-                && essentials.materializeText(ConfigTextDefaults.jarLanguage(EssentialsConfig.class, getLanguageCode())::getLocalizedText);
-        if (essentialsChanged) {
-            saveMaterialized(essentials);
-        }
-        TabBarConfig tabBar = getContext().getBean(TabBarConfig.class);
-        if (tabBar != null
-                && tabBar.materializeText(ConfigTextDefaults.jarLanguage(TabBarConfig.class, getLanguageCode())::getLocalizedText)) {
-            saveMaterialized(tabBar);
-        }
-        MotdConfig motd = getContext().getBean(MotdConfig.class);
-        if (motd != null
-                && motd.materializeText(ConfigTextDefaults.jarLanguage(MotdConfig.class, getLanguageCode())::getLocalizedText)) {
-            saveMaterialized(motd);
-        }
-        return essentialsChanged;
-    }
-
-    private void saveMaterialized(AbstractConfigEntity config) {
-        try {
-            config.save();
-        } catch (IOException e) {
-            getLogger().warn(String.format(i18n("essentials.log.config_default_save_failed"), config.getConfigFilePath(),
-                    e.getMessage()));
+            getLogger().error(e, MessageText.fallback(messages, "essentials.log.repair_failed"));
         }
     }
 
@@ -144,7 +99,7 @@ public class UltiEssentials extends UltiToolsPlugin {
      * 启动与每次重载时，对运维文件中仍残留的已删除配置项各报一条警告。
      */
     private void warnAboutRemovedSettings() {
-        for (String warning : RemovedConfigKeys.warningsFor(getContext().getBean(EssentialsConfig.class), this)) {
+        for (String warning : RemovedConfigKeys.warningsFor(getContext().getBean(EssentialsConfig.class), messages)) {
             getLogger().warn(warning);
         }
     }
@@ -169,41 +124,18 @@ public class UltiEssentials extends UltiToolsPlugin {
     @Override
     protected void onReload(ReloadReport report) {
         warnAboutRemovedSettings();
-        writeConfigTextInServerLanguage();
         reloadService(ScheduledCommandService.class, ScheduledCommandService::reload, report);
         reloadService(ScoreboardService.class, ScoreboardService::reload, report);
         reloadService(NamePrefixService.class, NamePrefixService::reload, report);
     }
 
     /**
-     * Stops every repeating Bukkit task this module started, so unloading it really stops them
+     * Stops every recurring task this module started, so unloading it really stops them
      * (UltiKits/UltiEssentials#43).
      * <p>
-     * These tasks are owned by the {@code UltiTools} Bukkit plugin rather than by this module, so
-     * Bukkit does not cancel them when this module is unloaded, and the framework's own unload path
-     * can only cancel the tasks it created itself from {@code @Scheduled} methods. Without this
-     * hook, {@code /upm uninstall UltiEssentials} reported the module uninstalled while its
-     * configured console commands kept being dispatched, its sidebar and name-prefix timers kept
-     * writing scoreboards and teams, and a teleport warmup already counting down still teleported
-     * the player.
-     * <p>
-     * The hook is the extension point rather than {@code @PreDestroy} for three reasons: it runs
-     * while this module's beans, commands and listeners are all still alive; its failure is reported
-     * to whoever asked for the <em>uninstall</em>, whereas a {@code @PreDestroy} failure is logged by
-     * the container and swallowed; and {@code PluginManager#unregisterSupersededVersions} calls
-     * {@code unregisterSelf()} without closing the container, so {@code @PreDestroy} would not run
-     * there at all.
-     * <p>
-     * That third path is also the one the second reason does <em>not</em> hold on, and the limit is
-     * named here rather than left to be discovered. On the version-supersede path a failure thrown
-     * from here is caught by {@code PluginManager#attemptPluginRegistration} and reported as the
-     * <em>incoming</em> version failing to load, while this older version stays listed as loaded with
-     * its commands, listeners and tasks already gone -- see
-     * UltiKits/UltiTools-Reborn#528, and UltiKits/UltiTools-Reborn#506 for that path's other losses.
-     * The rethrow is kept anyway: swallowing would let {@code /upm uninstall} report a clean removal
-     * while a service's tasks are still running, which is the defect this hook exists to remove, and
-     * every service is shut down before the throw either way. That path is not operator-reachable
-     * today (#506 records the measurement).
+     * The hook runs while the module's beans, commands and listeners are still alive. Each service
+     * cancels its handles and clears its own runtime state before the framework finishes teardown.
+     * A queued uninstall does not run this hook; the module remains active until shutdown.
      * <p>
      * Before the services, every vanished player is shown to everyone again and the vanish state is
      * forgotten ({@link #revealVanishedPlayers()}): the hides belong to the {@code UltiTools} Bukkit
@@ -278,13 +210,8 @@ public class UltiEssentials extends UltiToolsPlugin {
      * (UltiKits/UltiTools-Reborn#338), which is why {@code PluginManager#unregister} guards the
      * same way before closing the context.
      * <p>
-     * Nothing is logged here. The collected failure is rethrown by {@link #onUnregister()}, and
-     * whoever asked for the uninstall already reports it -- {@code /upm uninstall} logs it at SEVERE
-     * naming this module and carries on, with any suppressed failure printed alongside it, and the
-     * method reference that failed puts the service's own class in the frame that reaches that log.
-     * A log call here would not only repeat that; it would give this barrier a way to fail, and a
-     * failure raised while reporting another one replaces it and abandons the services not yet shut
-     * down.
+     * The caller reports the collected failure after {@link #onUnregister()} has tried all services.
+     * Logging here could interrupt that cleanup if the logger failed.
      *
      * @param previousFailure the failure collected from an earlier service, or {@code null}
      * @param type            the service's bean type
@@ -361,26 +288,23 @@ public class UltiEssentials extends UltiToolsPlugin {
      *
      * @param type   the service's bean type
      * @param reload the service's own reload
-     * @param report the report of the reload this is part of, or {@code null} at start-up, where
-     *               there is no reload to report on and the log line is the whole report
+     * @param report the report of the reload this is part of
      */
     private <T> void reloadService(Class<T> type, Consumer<T> reload, ReloadReport report) {
         T service = getContext().getBean(type);
+        Arg serviceName = Arg.string("service", type.getSimpleName());
         if (service == null) {
-            getLogger().warn(String.format(i18n("essentials.log.reload_unreachable"), type.getSimpleName()));
-            if (report != null) {
-                report.partial(String.format(i18n("essentials.reload.partial_unreachable"), type.getSimpleName()));
-            }
+            getLogger().warn(MessageText.fallback(messages, "essentials.log.reload_unreachable", serviceName));
+            report.partial(MessageText.fallback(messages, "essentials.reload.partial_unreachable", serviceName));
             return;
         }
         try {
             reload.accept(service);
         } catch (RuntimeException e) {
-            getLogger().error(e, String.format(i18n("essentials.log.reload_failed"), type.getSimpleName()));
-            if (report != null) {
-                String cause = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                report.partial(String.format(i18n("essentials.reload.partial_failed"), type.getSimpleName(), cause));
-            }
+            getLogger().error(e, MessageText.fallback(messages, "essentials.log.reload_failed", serviceName));
+            String cause = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            report.partial(MessageText.fallback(messages, "essentials.reload.partial_failed", serviceName,
+                    Arg.string("reason", cause)));
         }
     }
 }

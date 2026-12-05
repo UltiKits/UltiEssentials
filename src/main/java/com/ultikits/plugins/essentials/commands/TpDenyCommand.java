@@ -28,20 +28,20 @@ public class TpDenyCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void denyTpa(@CmdSender Player player) {
         if (!config.isTpaEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
         
         TpaService.TpaRequest request = tpaService.getRequest(player.getUniqueId());
         if (request == null) {
-            player.sendMessage(i18n("essentials.tpa.no_pending"));
+            messages.send(player, messages.key("essentials.tpa.no_pending"));
             return;
         }
         
         TpaService.TpaResult result = tpaService.denyRequest(player);
         
         if (result == TpaService.TpaResult.DENIED) {
-            player.sendMessage(i18n("essentials.tpa.denied"));
+            messages.send(player, messages.key("essentials.tpa.denied"));
         }
     }
 }

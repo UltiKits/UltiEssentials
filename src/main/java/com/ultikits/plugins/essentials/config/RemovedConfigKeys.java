@@ -1,6 +1,8 @@
 package com.ultikits.plugins.essentials.config;
 
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.essentials.utils.MessageText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 
 import java.util.Collections;
 import java.util.List;
@@ -19,13 +21,13 @@ public final class RemovedConfigKeys {
      * Returns no removed-setting warnings for a loaded configuration.
      *
      * @param config the loaded configuration, or null when it could not be resolved
-     * @param plugin the module providing the diagnostic's translation
+     * @param messages the module catalogue providing the diagnostic's translation
      * @return an empty list, or the existing missing-configuration warning
      */
-    public static List<String> warningsFor(EssentialsConfig config, UltiToolsPlugin plugin) {
+    public static List<String> warningsFor(EssentialsConfig config, Messages messages) {
         if (config == null) {
-            return Collections.singletonList(String.format(plugin.i18n("essentials.warn.removed_unreadable"),
-                    "UltiEssentials", "config/essentials.yml"));
+            return Collections.singletonList(MessageText.fallback(messages, "essentials.warn.removed_unreadable",
+                    Arg.string("module", "UltiEssentials"), Arg.string("path", "config/essentials.yml")));
         }
         return Collections.emptyList();
     }

@@ -1,0 +1,8 @@
+name: UltiEssentialsPaperProbe
+version: '1.0.0'
+main: com.ultikits.plugins.essentials.paper.EssentialsPaperProbe
+api-version: '26.3'
+depend: [UltiTools, Vault, PlaceholderAPI]
+commands:
+  essentialspaperprobe:
+    description: Check UltiEssentials command and soft-dependency integration

@@ -2,8 +2,11 @@ package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.service.BanService;
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
@@ -42,7 +45,7 @@ public class TempBanCommand extends BaseEssentialsCommand {
         @CmdParam(value = "player", suggest = "suggestBanPlayers") String playerName,
         @CmdParam(value = "duration", suggest = "suggestDurations") String duration
     ) {
-        tempbanWithReason(sender, playerName, duration, i18n("essentials.ban.no_reason"));
+        tempbanWithReason(sender, playerName, duration, null);
     }
     
     @CmdMapping(format = "<player> <duration> <reason>")
@@ -54,19 +57,20 @@ public class TempBanCommand extends BaseEssentialsCommand {
     ) {
         OfflinePlayer target = Bukkit.getOfflinePlayer(playerName);
         if (target.getUniqueId() == null && !target.hasPlayedBefore()) {
-            sender.sendMessage(i18n("essentials.ban.player_not_found") + playerName);
+            messages.send(sender, messages.key("essentials.ban.player_not_found"), Arg.string("player", playerName));
             return;
         }
         
         long durationMillis = BanService.parseDuration(duration);
         if (durationMillis <= 0) {
-            sender.sendMessage(i18n("essentials.tempban.invalid_duration"));
-            sender.sendMessage(i18n("essentials.tempban.duration_example"));
+            messages.send(sender, messages.key("essentials.tempban.invalid_duration"));
+            messages.send(sender, messages.key("essentials.tempban.duration_example"));
             return;
         }
         
         UUID operatorUuid = sender instanceof Player ? ((Player) sender).getUniqueId() : null;
-        String operatorName = sender instanceof Player ? sender.getName() : i18n("essentials.ban.console");
+        String operatorName = sender instanceof Player ? sender.getName()
+                : MessageText.fallback(messages, "essentials.ban.console");
         
         BanService.BanResult result = banService.banPlayer(
             target.getUniqueId(),
@@ -80,45 +84,29 @@ public class TempBanCommand extends BaseEssentialsCommand {
         
         switch (result) {
             case SUCCESS:
-                String durationStr = banService.formatDuration(durationMillis);
-                announce(sender, String.format(i18n("essentials.tempban.broadcast"), target.getName(), operatorName,
-                    durationStr), i18n("essentials.ban.reason") + reason);
+                boolean broadcast = config.isBanBroadcast();
+                Text operatorText = sender instanceof Player ? Text.plain(operatorName) : Text.of(messages.key("essentials.ban.console"));
+                Text reasonText = reason == null ? Text.of(messages.key("essentials.ban.no_reason")) : Text.plain(reason);
+                announce(sender, broadcast, recipient -> messages.render(messages.key("essentials.tempban.broadcast"),
+                        recipient, Arg.string("player", String.valueOf(target.getName())), Arg.text("operator", operatorText),
+                        Arg.component("duration", banService.formatDuration(durationMillis, recipient))));
+                announce(sender, broadcast, Text.of(messages.key("essentials.ban.reason"), Arg.text("reason", reasonText)));
                 break;
             case ALREADY_BANNED:
-                sender.sendMessage(i18n("essentials.ban.already_banned"));
+                messages.send(sender, messages.key("essentials.ban.already_banned"));
                 break;
             case DISABLED:
-                sender.sendMessage(i18n("essentials.ban.disabled"));
+                messages.send(sender, messages.key("essentials.ban.disabled"));
                 break;
         }
     }
     
-    /**
-     * Announces a temporary ban: to everyone when {@code features.ban.broadcast-ban} is on (the
-     * declared default, and this command's behaviour before the switch was read), otherwise to the
-     * issuer alone. The broadcast is the issuer's only confirmation, so with the switch off the same
-     * lines still reach them rather than the ban succeeding in silence (UltiKits/UltiEssentials#27).
-     *
-     * @param sender the command's issuer
-     * @param lines  the announcement, in order
-     */
-    private void announce(CommandSender sender, String... lines) {
-        boolean broadcast = config.isBanBroadcast();
-        for (String line : lines) {
-            if (broadcast) {
-                Bukkit.broadcastMessage(line);
-            } else {
-                sender.sendMessage(line);
-            }
-        }
-    }
-
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.tempban.usage"));
-        sender.sendMessage(i18n("essentials.help.tempban"));
-        sender.sendMessage(i18n("essentials.help.tempban.format"));
-        sender.sendMessage(i18n("essentials.help.tempban.combined"));
+        messages.send(sender, messages.key("essentials.help.tempban.usage"));
+        messages.send(sender, messages.key("essentials.help.tempban"));
+        messages.send(sender, messages.key("essentials.help.tempban.format"));
+        messages.send(sender, messages.key("essentials.help.tempban.combined"));
     }
     
     private List<String> suggestDurations(CommandSender sender) {

@@ -1,20 +1,19 @@
 package com.ultikits.plugins.essentials.service;
 
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.BanData;
 import com.ultikits.plugins.essentials.service.BanService.UnbanResult;
-import com.ultikits.plugins.essentials.utils.MockBukkitHelper;
 import com.ultikits.plugins.essentials.utils.SilentlyFailingStore;
-import com.ultikits.plugins.essentials.utils.TestHelper;
-import org.junit.jupiter.api.AfterEach;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockbukkit.mockbukkit.MockBukkit;
 
 import java.lang.reflect.Field;
 import java.nio.file.Path;
@@ -22,8 +21,6 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 
 /**
  * {@code /unban} may report — and broadcast — an unban only once this module's own ban record is
@@ -50,33 +47,24 @@ import static org.mockito.Mockito.mock;
  */
 @DisplayName("Verified unban (UltiKits/UltiEssentials#35)")
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
+@UltiToolsTest(UltiEssentials.class)
 class BanUnbanVerificationTest {
 
     @TempDir
     Path tempDir;
 
+    @Autowired
+    private Messages messages;
     private SilentlyFailingStore<BanData> store;
     private BanService banService;
 
     @BeforeEach
     void setUp() throws Exception {
-        MockBukkitHelper.clearForeignServer();
-        MockBukkit.mock();
-        TestHelper.mockUltiToolsInstance();
-
-        EssentialsConfig config = mock(EssentialsConfig.class);
-        lenient().when(config.isBanEnabled()).thenReturn(true);
-
         store = new SilentlyFailingStore<>(tempDir.toFile().getAbsolutePath(), BanData.class);
         banService = new BanService();
-        setField(banService, "config", config);
-        setField(banService, "plugin", CatalogueText.plugin("zh"));
+        setField(banService, "config", new EssentialsConfig());
+        setField(banService, "messages", messages);
         setField(banService, "banOperator", store);
-    }
-
-    @AfterEach
-    void tearDown() {
-        MockBukkitHelper.safeUnmock();
     }
 
     @Nested

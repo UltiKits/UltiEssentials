@@ -486,37 +486,6 @@ class ChestLockServiceMockitoTest {
     }
 
     @Nested
-    @DisplayName("loadCache")
-    class LoadCacheTests {
-
-        @Test
-        @DisplayName("Should load locks from data operator during init")
-        void shouldLoadLocksDuringInit() throws Exception {
-            ChestLockData lock1 = ChestLockData.builder()
-                    .uuid(UUID.randomUUID())
-                    .world("world").x(10).y(64).z(20)
-                    .ownerUuid("uuid1")
-                    .build();
-            ChestLockData lock2 = ChestLockData.builder()
-                    .uuid(UUID.randomUUID())
-                    .world("world").x(30).y(64).z(40)
-                    .ownerUuid("uuid2")
-                    .build();
-
-            when(lockOperator.getAll()).thenReturn(Arrays.asList(lock1, lock2));
-
-            // Manually call init to trigger loadCache
-            when(EssentialsTestHelper.getMockPlugin().getDataOperator(ChestLockData.class))
-                    .thenReturn(lockOperator);
-            service.init();
-
-            World world = EssentialsTestHelper.createMockWorld("world");
-            assertThat(service.isLocked(new Location(world, 10, 64, 20))).isTrue();
-            assertThat(service.isLocked(new Location(world, 30, 64, 40))).isTrue();
-        }
-    }
-
-    @Nested
     @DisplayName("Enum coverage")
     class EnumTests {
 

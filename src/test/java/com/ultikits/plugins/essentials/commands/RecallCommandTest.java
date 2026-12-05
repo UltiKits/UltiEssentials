@@ -1,109 +1,132 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.suggestion.Suggestion;
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
 import com.ultikits.plugins.essentials.service.OwnTeleports;
-import com.ultikits.plugins.essentials.utils.MockBukkitHelper;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import com.ultikits.ultitools.abstracts.command.CommandContext;
-import com.ultikits.ultitools.abstracts.command.validation.validators.PermissionValidator;
-import com.ultikits.ultitools.annotations.command.CmdExecutor;
-import com.ultikits.ultitools.annotations.command.CmdTarget;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.plugin.lifecycle.event.registrar.ReloadableRegistrarEvent;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.Location;
-import org.bukkit.command.Command;
-import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.command.CommandSourceStackMock;
+import org.mockbukkit.mockbukkit.command.brigadier.PaperCommandsMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
-import org.mockbukkit.mockbukkit.plugin.PluginMock;
+import org.mockbukkit.mockbukkit.plugin.lifecycle.event.LifecycleEventRunnerMock;
 
-import java.lang.reflect.Field;
-import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
 
-/** The new staff summon must not inherit self-service authority or bypass Bukkit cancellation. */
+@UltiToolsTest(UltiEssentials.class)
 class RecallCommandTest {
-    private ServerMock server;
-    private PluginMock bukkitPlugin;
+    @Autowired
     private EssentialsConfig config;
-    private RecallCommand recall;
-    private BackCommand back;
+
+    @Autowired
+    private Messages messages;
+
+    private ServerMock server;
+    private Plugin framework;
     private PlayerMock sender;
     private PlayerMock target;
+    private CommandDispatcher<CommandSourceStack> dispatcher;
 
     @BeforeEach
-    void setUp() throws Exception {
-        MockBukkitHelper.clearForeignServer();
-        server = MockBukkit.mock();
-        bukkitPlugin = MockBukkit.createMockPlugin();
-        config = new EssentialsConfig();
-        recall = new RecallCommand(config);
-        back = new BackCommand(config);
-        UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
-        when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
-        Field field = BaseEssentialsCommand.class.getDeclaredField("plugin");
-        field.setAccessible(true);
-        field.set(recall, plugin);
-        field.set(back, plugin);
+    void setUp(ServerMock server) {
+        this.server = server;
+        if (server.getWorld("staff_world") == null) {
+            server.addSimpleWorld("staff_world");
+            server.addSimpleWorld("travel_world");
+        }
+        framework = server.getPluginManager().getPlugin("UltiTools");
         sender = server.addPlayer("Staff");
         target = server.addPlayer("Traveler");
-        sender.teleport(new Location(server.addSimpleWorld("staff_world"), 42.5, 80, -12.5, 90, 15));
-        target.teleport(new Location(server.addSimpleWorld("travel_world"), 200, 65, 300));
-        BackCommand.removePlayer(sender.getUniqueId());
-        BackCommand.removePlayer(target.getUniqueId());
-        clearMessages();
+        sender.setLocale(Locale.ENGLISH);
+        target.setLocale(Locale.ENGLISH);
+        sender.setOp(false);
+        target.setOp(false);
+        permit(sender, "ultiessentials.recall.other", true);
+        permit(sender, "ultiessentials.back", true);
+        permit(sender, "ultiessentials.hide.see", false);
+        permit(target, "ultiessentials.back", true);
+        permit(target, "ultiessentials.hide", true);
+        assertThat(sender.teleport(new Location(server.getWorld("staff_world"), 42.5, 80, -12.5, 90, 15))).isTrue();
+        assertThat(target.teleport(new Location(server.getWorld("travel_world"), 200, 65, 300))).isTrue();
+        drain(sender);
+        drain(target);
+
+        var registrar = new PaperCommandsMock();
+        registrar.newDispatcher();
+        LifecycleEventRunnerMock.INSTANCE.callReloadableRegistrarEvent(LifecycleEvents.COMMANDS,
+                registrar, Plugin.class, ReloadableRegistrarEvent.Cause.RELOAD);
+        dispatcher = registrar.getDispatcherInternal();
     }
 
     @AfterEach
     void tearDown() {
-        HideCommand.removePlayer(target.getUniqueId());
-        BackCommand.removePlayer(sender.getUniqueId());
-        BackCommand.removePlayer(target.getUniqueId());
-        MockBukkitHelper.safeUnmock();
+        config.setRecallEnabled(true);
+        List.copyOf(server.getOnlinePlayers()).stream().map(PlayerMock.class::cast).forEach(PlayerMock::disconnect);
     }
 
     @Test
     void recallsExactNameCaseInsensitivelyAcrossWorldsAndNotifiesBoth() {
         Location destination = sender.getLocation();
-        recall.recall(sender, "tRaVeLeR");
+
+        run(sender, "recall tRaVeLeR");
+
         assertThat(target.getLocation()).isEqualTo(destination);
         assertThat(sender.getLocation()).isEqualTo(destination);
-        assertThat(sender.nextMessage()).isEqualTo("Recalled Traveler to your location");
-        assertThat(target.nextMessage()).isEqualTo("Staff recalled you to their location");
-        assertThat(sender.nextMessage()).isNull();
-        assertThat(target.nextMessage()).isNull();
+        reply(sender, "essentials.recall.success", Arg.string("player", "Traveler"));
+        reply(target, "essentials.recall.target", Arg.string("player", "Staff"));
+        assertThat(sender.nextComponentMessage()).isNull();
+        assertThat(target.nextComponentMessage()).isNull();
     }
 
     @Test
     void prefixDoesNotRecallAnUnintendedPlayer() {
         Location before = target.getLocation();
-        recall.recall(sender, "Trav");
+
+        run(sender, "recall Trav");
+
         assertThat(target.getLocation()).isEqualTo(before);
-        assertThat(sender.nextMessage()).isEqualTo("Player not found or offline");
-        assertThat(target.nextMessage()).isNull();
+        reply(sender, "essentials.error.player_not_found_or_offline");
+        assertThat(target.nextComponentMessage()).isNull();
     }
 
     @Test
     void offlineTargetIsRefused() {
         target.disconnect();
-        recall.recall(sender, "Traveler");
-        assertThat(sender.nextMessage()).isEqualTo("Player not found or offline");
+        drain(sender);
+
+        run(sender, "recall Traveler");
+
+        reply(sender, "essentials.error.player_not_found_or_offline");
     }
 
     @Test
     void selfTargetIsRefused() {
         Location before = sender.getLocation();
-        recall.recall(sender, "Staff");
-        assertThat(sender.nextMessage()).isEqualTo("You cannot recall yourself");
+
+        run(sender, "recall Staff");
+
+        reply(sender, "essentials.recall.self");
         assertThat(sender.getLocation()).isEqualTo(before);
     }
 
@@ -111,123 +134,163 @@ class RecallCommandTest {
     void disabledFeatureDoesNotMoveOrNotifyTargetAndAppliesAtCallTime() {
         Location before = target.getLocation();
         config.setRecallEnabled(false);
-        recall.recall(sender, "Traveler");
-        assertThat(sender.nextMessage()).isEqualTo("This feature is disabled");
+
+        run(sender, "recall Traveler");
+
+        reply(sender, "essentials.error.feature_disabled");
         assertThat(target.getLocation()).isEqualTo(before);
-        assertThat(target.nextMessage()).isNull();
+        assertThat(target.nextComponentMessage()).isNull();
+
         config.setRecallEnabled(true);
-        recall.recall(sender, "Traveler");
+        run(sender, "recall Traveler");
         assertThat(target.getLocation()).isEqualTo(sender.getLocation());
     }
 
     @Test
-    void vanishedTargetLooksOfflineWithoutSeePermission() throws Exception {
-        markHidden();
+    void vanishedTargetLooksOfflineWithoutSeePermission() {
+        hideTarget();
         Location before = target.getLocation();
-        recall.recall(sender, "Traveler");
-        assertThat(sender.nextMessage()).isEqualTo("Player not found or offline");
+
+        run(sender, "recall Traveler");
+
+        reply(sender, "essentials.error.player_not_found_or_offline");
         assertThat(target.getLocation()).isEqualTo(before);
-        assertThat(target.nextMessage()).isNull();
-        sender.addAttachment(bukkitPlugin, "ultiessentials.hide.see", true);
-        recall.recall(sender, "Traveler");
+        assertThat(target.nextComponentMessage()).isNull();
+
+        permit(sender, "ultiessentials.hide.see", true);
+        run(sender, "recall Traveler");
         assertThat(target.getLocation()).isEqualTo(sender.getLocation());
     }
 
     @Test
-    void completionExcludesSelfAndHiddenTargetsButKeepsVisibleControl() throws Exception {
+    void completionExcludesSelfAndHiddenTargetsButKeepsVisibleControl() {
         server.addPlayer("TravelBuddy");
-        markHidden();
-        Command command = mock(Command.class);
-        assertThat(recall.suggest(sender, command, new String[]{"trav"})).containsExactly("TravelBuddy");
-        sender.addAttachment(bukkitPlugin, "ultiessentials.hide.see", true);
-        assertThat(recall.suggest(sender, command, new String[]{"trav"})).containsExactlyInAnyOrder("Traveler", "TravelBuddy");
-        assertThat(recall.suggest(sender, command, new String[]{"Sta"})).isEmpty();
-        assertThat(recall.suggest(sender, command, new String[]{"Traveler", ""})).isEmpty();
+        hideTarget();
+
+        assertThat(complete("recall trav")).containsExactly("TravelBuddy");
+        permit(sender, "ultiessentials.hide.see", true);
+        assertThat(complete("recall trav")).containsExactlyInAnyOrder("Traveler", "TravelBuddy");
+        assertThat(complete("recall Sta")).isEmpty();
+        assertThat(complete("recall Traveler ")).isEmpty();
     }
 
     @Test
     void helpExplainsUsage() {
-        recall.handleHelp(sender);
-        assertThat(sender.nextMessage()).isEqualTo("Usage: /recall <player> - bring an online player to you");
+        run(sender, "recall help");
+
+        reply(sender, "essentials.help.recall");
     }
 
     @Test
-    void ordinarySelfServiceNodesDoNotGrantRecallButDedicatedNodeDoes() throws Exception {
-        sender.addAttachment(bukkitPlugin, "ultiessentials.back", true);
-        sender.addAttachment(bukkitPlugin, "ultiessentials.tpahere", true);
-        CmdExecutor executor = RecallCommand.class.getAnnotation(CmdExecutor.class);
-        assertThat(executor.alias()).containsExactly("recall");
-        assertThat(executor.permission()).isEqualTo("ultiessentials.recall.other");
-        assertThat(RecallCommand.class.getAnnotation(CmdTarget.class).value()).isEqualTo(CmdTarget.CmdTargetType.PLAYER);
-        CommandContext context = CommandContext.builder().sender(sender).executorClass(RecallCommand.class)
-                .matchedMethod(RecallCommand.class.getDeclaredMethod("recall", Player.class, String.class)).build();
-        PermissionValidator validator = new PermissionValidator(executor.permission(), executor.requireOp());
-        assertThat(validator.validate(context).isValid()).isFalse();
-        sender.addAttachment(bukkitPlugin, "ultiessentials.recall.other", true);
+    void ordinarySelfServiceNodesDoNotGrantRecallButDedicatedNodeDoes() {
+        Location origin = target.getLocation();
+        permit(sender, "ultiessentials.tpahere", true);
+        permit(sender, "ultiessentials.recall.other", false);
+        var recall = dispatcher.getRoot().getChild("recall");
+        assertThat(recall).isNotNull();
+        assertThat(recall.canUse(source(sender))).isFalse();
+        sender.performCommand("recall Traveler");
+        assertThat(target.getLocation()).isEqualTo(origin);
+
+        permit(sender, "ultiessentials.recall.other", true);
         assertThat(sender.isOp()).isFalse();
-        assertThat(validator.validate(context).isValid()).isTrue();
+        assertThat(recall.canUse(source(sender))).isTrue();
+        assertThat(recall.canUse(new CommandSourceStackMock(sender.getLocation(), server.getConsoleSender(), null)))
+                .isFalse();
+        run(sender, "recall Traveler");
+        assertThat(target.getLocation()).isEqualTo(sender.getLocation());
     }
 
     @Test
     void falseTeleportReturnReportsFailureWithoutTargetSuccessAndClearsMarker() {
-        Player refused = mock(Player.class);
-        UUID id = UUID.randomUUID();
-        when(refused.getUniqueId()).thenReturn(id);
-        when(refused.isOnline()).thenReturn(true);
-        when(refused.teleport(any(Location.class))).thenAnswer(invocation -> {
-            assertThat(OwnTeleports.isInProgress(refused)).isTrue();
-            return false;
-        });
-        try (org.mockito.MockedStatic<org.bukkit.Bukkit> bukkit = mockStatic(org.bukkit.Bukkit.class)) {
-            bukkit.when(() -> org.bukkit.Bukkit.getPlayerExact("Refused")).thenReturn(refused);
-            recall.recall(sender, "Refused");
-        }
-        verify(refused).teleport(sender.getLocation());
-        verify(refused, never()).sendMessage(anyString());
-        assertThat(sender.nextMessage()).isEqualTo("Recall failed; the player was not teleported");
+        List<Location> attempts = new ArrayList<>();
+        PlayerMock refused = new PlayerMock(server, "Refused") {
+            @Override
+            public boolean teleport(Location destination) {
+                assertThat(OwnTeleports.isInProgress(this)).isTrue();
+                attempts.add(destination);
+                return false;
+            }
+        };
+        server.addPlayer(refused);
+        drain(sender);
+        drain(refused);
+
+        run(sender, "recall Refused");
+
+        assertThat(attempts).containsExactly(sender.getLocation());
+        reply(sender, "essentials.recall.failed");
+        assertThat(refused.nextComponentMessage()).isNull();
         assertThat(OwnTeleports.isInProgress(refused)).isFalse();
     }
 
     @Test
     void successfulRecallRecordsTargetsOriginForBackNotSenders() {
-        server.getPluginManager().registerEvents(back, bukkitPlugin);
         Location origin = target.getLocation();
-        recall.recall(sender, "Traveler");
-        clearMessages();
-        back.back(target);
+        run(sender, "recall Traveler");
+        drain(sender);
+        drain(target);
+
+        run(target, "back");
         assertThat(target.getLocation()).isEqualTo(origin);
-        back.back(sender);
-        assertThat(sender.nextMessage()).isEqualTo("No location to return to");
+        run(sender, "back");
+        reply(sender, "essentials.back.no_location");
     }
 
     @Test
     void cancelledBukkitEventHasNoSuccessOrBackRecord() {
-        server.getPluginManager().registerEvents(back, bukkitPlugin);
-        server.getPluginManager().registerEvents(new Listener() {
+        Listener cancellation = new Listener() {
             @EventHandler
             public void cancel(PlayerTeleportEvent event) {
                 event.setCancelled(true);
             }
-        }, bukkitPlugin);
+        };
+        server.getPluginManager().registerEvents(cancellation, framework);
         Location origin = target.getLocation();
-        recall.recall(sender, "Traveler");
+        try {
+            run(sender, "recall Traveler");
+        } finally {
+            HandlerList.unregisterAll(cancellation);
+        }
+
         assertThat(target.getLocation()).isEqualTo(origin);
-        assertThat(sender.nextMessage()).isEqualTo("Recall failed; the player was not teleported");
-        assertThat(target.nextMessage()).isNull();
+        reply(sender, "essentials.recall.failed");
+        assertThat(target.nextComponentMessage()).isNull();
         assertThat(OwnTeleports.isInProgress(target)).isFalse();
-        back.back(target);
-        assertThat(target.nextMessage()).isEqualTo("No location to return to");
+        run(target, "back");
+        reply(target, "essentials.back.no_location");
     }
 
-    @SuppressWarnings("unchecked")
-    private void markHidden() throws Exception {
-        Field field = HideCommand.class.getDeclaredField("HIDDEN_PLAYERS");
-        field.setAccessible(true);
-        ((java.util.Set<UUID>) field.get(null)).add(target.getUniqueId());
+    private void hideTarget() {
+        run(target, "hide");
+        assertThat(HideCommand.isHidden(target)).isTrue();
+        drain(sender);
+        drain(target);
     }
 
-    private void clearMessages() {
-        while (sender.nextMessage() != null) { /* drain */ }
-        while (target.nextMessage() != null) { /* drain */ }
+    private void permit(PlayerMock player, String permission, boolean value) {
+        player.addAttachment(framework, permission, value);
+    }
+
+    private void run(PlayerMock player, String line) {
+        assertThat(player.performCommand(line)).isTrue();
+    }
+
+    private List<String> complete(String line) {
+        return dispatcher.getCompletionSuggestions(dispatcher.parse(line, source(sender))).join()
+                .getList().stream().map(Suggestion::getText).toList();
+    }
+
+    private CommandSourceStack source(PlayerMock player) {
+        return new CommandSourceStackMock(player.getLocation(), player, player);
+    }
+
+    private void reply(PlayerMock player, String key, Arg... args) {
+        new MessageAssertions(messages).assertMessage(player, messages.key(key), args);
+    }
+
+    private void drain(PlayerMock player) {
+        while (player.nextComponentMessage() != null) {
+        }
     }
 }

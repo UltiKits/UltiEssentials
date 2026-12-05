@@ -1,20 +1,22 @@
 package com.ultikits.plugins.essentials.service;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
-import com.ultikits.plugins.essentials.i18n.CatalogueText;
 import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
 import com.ultikits.plugins.essentials.utils.FakeScoreboards;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
 import net.kyori.adventure.text.Component;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
+import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Score;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.ScoreboardManager;
 import org.bukkit.scoreboard.Team;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,8 +44,11 @@ import static org.mockito.Mockito.when;
  * new one every update (maintainer decision 2026-09-27, UltiKits/UltiEssentials#40).
  */
 @DisplayName("ScoreboardService carries the main scoreboard's teams onto its own board (#40)")
+@UltiToolsTest(UltiEssentials.class)
 class ScoreboardServiceMainTeamsTest {
 
+    @Autowired
+    private Messages messages;
     private ScoreboardService service;
     private EssentialsConfig config;
     private ScoreboardManager manager;
@@ -53,11 +58,10 @@ class ScoreboardServiceMainTeamsTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
         mainBoard = FakeScoreboards.board();
         privateBoard = FakeScoreboards.board();
         Objective objective = mock(Objective.class);
-        lenient().when(privateBoard.registerNewObjective(anyString(), anyString(), anyString())).thenReturn(objective);
+        lenient().when(privateBoard.registerNewObjective(anyString(), any(Criteria.class), any(Component.class))).thenReturn(objective);
         lenient().when(privateBoard.getObjective("ultiessentials")).thenReturn(objective);
         lenient().when(privateBoard.getEntries()).thenReturn(Collections.<String>emptySet());
         lenient().when(objective.getScore(anyString())).thenReturn(mock(Score.class));
@@ -65,7 +69,6 @@ class ScoreboardServiceMainTeamsTest {
         manager = mock(ScoreboardManager.class);
         lenient().when(manager.getMainScoreboard()).thenReturn(mainBoard);
         lenient().when(manager.getNewScoreboard()).thenReturn(privateBoard);
-        when(EssentialsTestHelper.getMockServer().getScoreboardManager()).thenReturn(manager);
 
         config = new EssentialsConfig();
         config.setScoreboardEnabled(true);
@@ -74,17 +77,11 @@ class ScoreboardServiceMainTeamsTest {
 
         service = new ScoreboardService();
         EssentialsTestHelper.setField(service, "config", config);
-        EssentialsTestHelper.setField(service, "plugin", CatalogueText.plugin("en"));
+        EssentialsTestHelper.setField(service, "messages", messages);
         EssentialsTestHelper.setField(service, "manager", manager);
-        EssentialsTestHelper.setField(service, "bukkitPlugin", mock(Plugin.class));
 
         player = EssentialsTestHelper.createMockPlayer("Steve", UUID.randomUUID());
         lenient().when(player.isOnline()).thenReturn(true);
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
     }
 
     @Test
@@ -159,7 +156,7 @@ class ScoreboardServiceMainTeamsTest {
         Objective replacement = mock(Objective.class);
         when(replacement.getScore(anyString())).thenReturn(mock(Score.class));
         when(privateBoard.getObjective("ultiessentials")).thenReturn(null);
-        when(privateBoard.registerNewObjective(anyString(), anyString(), anyString())).thenReturn(replacement);
+        when(privateBoard.registerNewObjective(anyString(), any(Criteria.class), any(Component.class))).thenReturn(replacement);
 
         service.updateScoreboard(player);
 
@@ -260,7 +257,7 @@ class ScoreboardServiceMainTeamsTest {
         service.enableScoreboard(player);
         Objective replacement = mock(Objective.class);
         when(replacement.getScore(anyString())).thenReturn(mock(Score.class));
-        when(privateBoard.registerNewObjective(anyString(), anyString(), anyString())).thenReturn(replacement);
+        when(privateBoard.registerNewObjective(anyString(), any(Criteria.class), any(Component.class))).thenReturn(replacement);
         config.setScoreboardLines(Collections.singletonList("Other"));
 
         service.updateScoreboard(player);

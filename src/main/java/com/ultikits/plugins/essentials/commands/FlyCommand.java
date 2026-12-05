@@ -1,7 +1,9 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.annotations.command.*;
+import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -21,7 +23,7 @@ public class FlyCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void toggleFly(@CmdSender Player player) {
         if (!config.isFlyEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
@@ -29,10 +31,10 @@ public class FlyCommand extends BaseEssentialsCommand {
         player.setAllowFlight(newState);
 
         if (newState) {
-            player.sendMessage(i18n("essentials.fly.enabled"));
+            messages.send(player, messages.key("essentials.fly.enabled"));
         } else {
             player.setFlying(false);
-            player.sendMessage(i18n("essentials.fly.disabled"));
+            messages.send(player, messages.key("essentials.fly.disabled"));
         }
     }
 
@@ -42,17 +44,23 @@ public class FlyCommand extends BaseEssentialsCommand {
     // (UltiKits/UltiEssentials#25). Matches the ultiessentials.gamemode.other /
     // ultiessentials.heal.other pattern the module's other self/other pairs already use.
     @CmdMapping(format = "<player>", permission = "ultiessentials.fly.other")
-    public void toggleFlyOther(
+    public void toggleFlyOtherByName(
             @CmdSender Player sender,
-            @CmdParam("player") Player target) {
+            @CmdParam("player") String name) {
+        toggleFlyOther(sender, Bukkit.getPlayer(name));
+    }
+
+    public void toggleFlyOther(
+            Player sender,
+            Player target) {
 
         if (!config.isFlyEnabled()) {
-            sender.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         if (target == null) {
-            sender.sendMessage(i18n("essentials.error.player_not_found_or_offline"));
+            messages.send(sender, messages.key("essentials.error.player_not_found_or_offline"));
             return;
         }
 
@@ -60,17 +68,17 @@ public class FlyCommand extends BaseEssentialsCommand {
         target.setAllowFlight(newState);
 
         if (newState) {
-            sender.sendMessage(String.format(i18n("essentials.fly.enabled_other"), target.getName()));
-            target.sendMessage(i18n("essentials.fly.enabled_target"));
+            messages.send(sender, messages.key("essentials.fly.enabled_other"), Arg.string("player", target.getName()));
+            messages.send(target, messages.key("essentials.fly.enabled_target"));
         } else {
             target.setFlying(false);
-            sender.sendMessage(String.format(i18n("essentials.fly.disabled_other"), target.getName()));
-            target.sendMessage(i18n("essentials.fly.disabled_target"));
+            messages.send(sender, messages.key("essentials.fly.disabled_other"), Arg.string("player", target.getName()));
+            messages.send(target, messages.key("essentials.fly.disabled_target"));
         }
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.fly"));
+        messages.send(sender, messages.key("essentials.help.fly"));
     }
 }

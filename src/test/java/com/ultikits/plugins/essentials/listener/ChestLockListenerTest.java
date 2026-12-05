@@ -1,594 +1,212 @@
 package com.ultikits.plugins.essentials.listener;
 
+import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.ChestLockData;
 import com.ultikits.plugins.essentials.service.ChestLockService;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.Location;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.testkit.time.TestTime;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import org.bukkit.ExplosionResult;
 import org.bukkit.Material;
-import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.Container;
-import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
-import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
 
-@DisplayName("ChestLockListener Tests")
+@UltiToolsTest(value = UltiEssentials.class, config = @ConfigOverride(module = UltiEssentials.class,
+        entity = EssentialsConfig.class, key = "features.chestlock.enabled", value = "true"))
 class ChestLockListenerTest {
+    @Autowired private UltiEssentials module;
+    @Autowired private EssentialsConfig config;
+    @Autowired private ChestLockService locks;
+    @Autowired private Messages messages;
 
-    private ChestLockListener listener;
-    private EssentialsConfig config;
-    private ChestLockService chestLockService;
-    private Player player;
+    private ServerMock server;
+    private PlayerMock owner;
+    private PlayerMock stranger;
+    private Block locked;
+    private Block unlocked;
+    private Block piston;
+    private ChestLockData originalLock;
+    private int nextPosition;
 
     @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        config = new EssentialsConfig();
-        chestLockService = mock(ChestLockService.class);
-
-        listener = new ChestLockListener();
-        EssentialsTestHelper.setField(listener, "plugin", EssentialsTestHelper.getMockPlugin());
-        EssentialsTestHelper.setField(listener, "config", config);
-        EssentialsTestHelper.setField(listener, "chestLockService", chestLockService);
-
-        player = EssentialsTestHelper.createMockPlayer("TestPlayer", UUID.randomUUID());
+    void setUp(ServerMock server) {
+        this.server = server;
+        config.setChestLockEnabled(true);
+        owner = server.addPlayer();
+        stranger = server.addPlayer();
+        stranger.setLocale(Locale.SIMPLIFIED_CHINESE);
+        while (stranger.nextComponentMessage() != null) {
+        }
+        locked = place(Material.CHEST);
+        unlocked = place(Material.CHEST);
+        piston = place(Material.STICKY_PISTON);
+        assertThat(locks.lockBlock(locked, owner)).isEqualTo(ChestLockService.LockResult.SUCCESS);
+        originalLock = locks.getLock(locked.getLocation());
+        assertThat(originalLock).isNotNull();
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    void cleanUp() {
+        config.setChestLockEnabled(true);
+        if (locks.getLock(locked.getLocation()) != null) {
+            assertThat(locks.unlockBlock(locked, owner)).isEqualTo(ChestLockService.UnlockResult.SUCCESS);
+        }
+        owner.disconnect();
+        stranger.disconnect();
     }
 
-    @Nested
-    @DisplayName("onPlayerInteract")
-    class PlayerInteractTests {
+    @ParameterizedTest
+    @CsvSource({"LEFT_CLICK_BLOCK, essentials.lock.refusal_break", "RIGHT_CLICK_BLOCK, essentials.lock.refusal_open"})
+    void refusesStrangersWithTheWordingForTheirAction(Action action, String key) {
+        var event = interact(stranger, action, locked);
 
-        @Test
-        @DisplayName("Should cancel interaction when player cannot access locked container")
-        void shouldCancelWhenCantAccess() {
-            Block block = mock(Block.class);
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 10, 64, 20);
-            when(block.getType()).thenReturn(Material.CHEST);
-            when(block.getLocation()).thenReturn(loc);
-
-            when(chestLockService.isLockable(Material.CHEST)).thenReturn(true);
-            // Keyed on the container, not the clicked block: a double chest is one shared inventory
-            // behind two blocks.
-            when(chestLockService.canAccess(block, player)).thenReturn(false);
-
-            ChestLockData lockData = ChestLockData.builder()
-                    .ownerName("OtherPlayer")
-                    .build();
-            when(chestLockService.denyingLock(block, player)).thenReturn(lockData);
-
-            PlayerInteractEvent event = mock(PlayerInteractEvent.class);
-            when(event.getClickedBlock()).thenReturn(block);
-            when(event.getPlayer()).thenReturn(player);
-
-            listener.onPlayerInteract(event);
-
-            verify(event).setCancelled(true);
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should allow interaction when player can access")
-        void shouldAllowWhenCanAccess() {
-            Block block = mock(Block.class);
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 10, 64, 20);
-            when(block.getType()).thenReturn(Material.CHEST);
-            when(block.getLocation()).thenReturn(loc);
-
-            when(chestLockService.isLockable(Material.CHEST)).thenReturn(true);
-            when(chestLockService.canAccess(block, player)).thenReturn(true);
-
-            PlayerInteractEvent event = mock(PlayerInteractEvent.class);
-            when(event.getClickedBlock()).thenReturn(block);
-            when(event.getPlayer()).thenReturn(player);
-
-            listener.onPlayerInteract(event);
-
-            verify(event, never()).setCancelled(true);
-        }
-
-        @Test
-        @DisplayName("Should skip when block is null")
-        void shouldSkipWhenBlockNull() {
-            PlayerInteractEvent event = mock(PlayerInteractEvent.class);
-            when(event.getClickedBlock()).thenReturn(null);
-
-            listener.onPlayerInteract(event);
-
-            verify(event, never()).setCancelled(true);
-        }
-
-        @Test
-        @DisplayName("Should skip when block is not lockable")
-        void shouldSkipWhenNotLockable() {
-            Block block = mock(Block.class);
-            when(block.getType()).thenReturn(Material.STONE);
-            when(chestLockService.isLockable(Material.STONE)).thenReturn(false);
-
-            PlayerInteractEvent event = mock(PlayerInteractEvent.class);
-            when(event.getClickedBlock()).thenReturn(block);
-
-            listener.onPlayerInteract(event);
-
-            verify(event, never()).setCancelled(true);
-        }
-
-        @Test
-        @DisplayName("Should skip when feature is disabled")
-        void shouldSkipWhenDisabled() {
-            config.setChestLockEnabled(false);
-
-            PlayerInteractEvent event = mock(PlayerInteractEvent.class);
-
-            listener.onPlayerInteract(event);
-
-            // Typed explicitly: canAccess is overloaded on Block and Location since the interact
-            // check moved to the container, and any() matches both.
-            verify(chestLockService, never()).canAccess(any(org.bukkit.block.Block.class), any());
-        }
-
-        @Test
-        @DisplayName("Should refuse a left click with the break wording, not the open wording")
-        void shouldRefuseLeftClickWithBreakWording() {
-            Block block = mock(Block.class);
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 10, 64, 20);
-            when(block.getType()).thenReturn(Material.CHEST);
-            when(block.getLocation()).thenReturn(loc);
-
-            when(chestLockService.isLockable(Material.CHEST)).thenReturn(true);
-            when(chestLockService.canAccess(block, player)).thenReturn(false);
-
-            ChestLockData lockData = ChestLockData.builder()
-                    .ownerName("OtherPlayer")
-                    .build();
-            when(chestLockService.denyingLock(block, player)).thenReturn(lockData);
-
-            PlayerInteractEvent event = mock(PlayerInteractEvent.class);
-            when(event.getClickedBlock()).thenReturn(block);
-            when(event.getPlayer()).thenReturn(player);
-            when(event.getAction()).thenReturn(Action.LEFT_CLICK_BLOCK);
-
-            listener.onPlayerInteract(event);
-
-            // The refusal itself is the assertion that matters, and it is asserted first: a left
-            // click on someone else's locked container must still be cancelled here. The wording
-            // is the declared-but-undelivered half, and it is checked second so that a change
-            // which bought the wording by letting the click through fails on this line rather
-            // than passing on the next.
-            verify(event).setCancelled(true);
-            // Exact equality, not contains(): the open wording is a strict prefix of the break
-            // wording, so contains() would pass on the very message this row exists to reject.
-            verify(player).sendMessage("§c该容器被 §fOtherPlayer §c锁定，无法破坏");
-        }
-
-        @Test
-        @DisplayName("Should keep the open wording for a right click")
-        void shouldKeepOpenWordingOnRightClick() {
-            Block block = mock(Block.class);
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 10, 64, 20);
-            when(block.getType()).thenReturn(Material.CHEST);
-            when(block.getLocation()).thenReturn(loc);
-
-            when(chestLockService.isLockable(Material.CHEST)).thenReturn(true);
-            when(chestLockService.canAccess(block, player)).thenReturn(false);
-
-            ChestLockData lockData = ChestLockData.builder()
-                    .ownerName("OtherPlayer")
-                    .build();
-            when(chestLockService.denyingLock(block, player)).thenReturn(lockData);
-
-            PlayerInteractEvent event = mock(PlayerInteractEvent.class);
-            when(event.getClickedBlock()).thenReturn(block);
-            when(event.getPlayer()).thenReturn(player);
-            when(event.getAction()).thenReturn(Action.RIGHT_CLICK_BLOCK);
-
-            listener.onPlayerInteract(event);
-
-            verify(event).setCancelled(true);
-            verify(player).sendMessage("§c该容器被 §fOtherPlayer §c锁定");
-        }
+        assertThat(event.useInteractedBlock()).isEqualTo(Event.Result.DENY);
+        new MessageAssertions(messages).assertMessage(stranger, messages.key(key), Arg.string("owner", owner.getName()));
     }
 
-    @Nested
-    @DisplayName("onBlockBreak")
-    class BlockBreakTests {
-
-        @Test
-        @DisplayName("Should cancel break when not owner or admin")
-        void shouldCancelWhenNotOwner() {
-            Block block = mock(Block.class);
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 10, 64, 20);
-            when(block.getLocation()).thenReturn(loc);
-
-            ChestLockData lockData = ChestLockData.builder()
-                    .ownerUuid("other-uuid")
-                    .ownerName("OtherPlayer")
-                    .build();
-            // Container-scoped: breaking asks for every record protecting the container this block
-            // belongs to, not just this block's own. Keyed on the block, a stranger could break the
-            // unrecorded half of a locked double chest and collect the drops.
-            when(chestLockService.locksProtecting(block))
-                    .thenReturn(Collections.singletonList(lockData));
-            when(player.hasPermission("ultiessentials.lock.admin")).thenReturn(false);
-
-            BlockBreakEvent event = new BlockBreakEvent(block, player);
-
-            listener.onBlockBreak(event);
-
-            assertThat(event.isCancelled()).isTrue();
-        }
-
-        @Test
-        @DisplayName("Should allow break and remove lock when owner")
-        void shouldAllowWhenOwner() {
-            UUID ownerUuid = UUID.randomUUID();
-            Player owner = EssentialsTestHelper.createMockPlayer("Owner", ownerUuid);
-
-            Block block = mock(Block.class);
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 10, 64, 20);
-            when(block.getLocation()).thenReturn(loc);
-
-            ChestLockData lockData = ChestLockData.builder()
-                    .ownerUuid(ownerUuid.toString())
-                    .ownerName("Owner")
-                    .build();
-            when(chestLockService.locksProtecting(block))
-                    .thenReturn(Collections.singletonList(lockData));
-
-            BlockBreakEvent event = new BlockBreakEvent(block, owner);
-
-            listener.onBlockBreak(event);
-
-            assertThat(event.isCancelled()).isFalse();
-            verify(chestLockService).onBlockBreak(loc);
-        }
-
-        @Test
-        @DisplayName("Should allow break when admin")
-        void shouldAllowWhenAdmin() {
-            Block block = mock(Block.class);
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 10, 64, 20);
-            when(block.getLocation()).thenReturn(loc);
-
-            ChestLockData lockData = ChestLockData.builder()
-                    .ownerUuid("other-uuid")
-                    .ownerName("OtherPlayer")
-                    .build();
-            when(chestLockService.locksProtecting(block))
-                    .thenReturn(Collections.singletonList(lockData));
-            when(player.hasPermission("ultiessentials.lock.admin")).thenReturn(true);
-
-            BlockBreakEvent event = new BlockBreakEvent(block, player);
-
-            listener.onBlockBreak(event);
-
-            assertThat(event.isCancelled()).isFalse();
-            verify(chestLockService).onBlockBreak(loc);
-        }
-
-        @Test
-        @DisplayName("Should skip when block is not locked")
-        void shouldSkipWhenNotLocked() {
-            Block block = mock(Block.class);
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 10, 64, 20);
-            when(block.getLocation()).thenReturn(loc);
-
-            when(chestLockService.locksProtecting(block)).thenReturn(Collections.emptyList());
-
-            BlockBreakEvent event = new BlockBreakEvent(block, player);
-
-            listener.onBlockBreak(event);
-
-            assertThat(event.isCancelled()).isFalse();
-        }
-
-        @Test
-        @DisplayName("Should skip when feature is disabled")
-        void shouldSkipWhenDisabled() {
-            config.setChestLockEnabled(false);
-
-            Block block = mock(Block.class);
-            BlockBreakEvent event = new BlockBreakEvent(block, player);
-
-            listener.onBlockBreak(event);
-
-            verify(chestLockService, never()).locksProtecting(any());
-        }
-
-        @Test
-        @DisplayName("Should skip when lock is null")
-        void shouldSkipWhenLockNull() {
-            Block block = mock(Block.class);
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 10, 64, 20);
-            when(block.getLocation()).thenReturn(loc);
-
-            when(chestLockService.isLocked(loc)).thenReturn(true);
-            when(chestLockService.getLock(loc)).thenReturn(null);
-
-            BlockBreakEvent event = new BlockBreakEvent(block, player);
-
-            listener.onBlockBreak(event);
-
-            assertThat(event.isCancelled()).isFalse();
-        }
+    @Test
+    void ownerMayOpenTheirChest() {
+        assertThat(interact(owner, Action.RIGHT_CLICK_BLOCK, locked).useInteractedBlock())
+                .isNotEqualTo(Event.Result.DENY);
     }
 
-    @Nested
-    @DisplayName("onEntityExplode")
-    class EntityExplodeTests {
-
-        @Test
-        @DisplayName("Should remove locked blocks from explosion")
-        void shouldRemoveLockedBlocks() {
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc1 = new Location(world, 1, 64, 1);
-            Location loc2 = new Location(world, 2, 64, 2);
-
-            Block lockedBlock = mock(Block.class);
-            when(lockedBlock.getLocation()).thenReturn(loc1);
-            Block normalBlock = mock(Block.class);
-            when(normalBlock.getLocation()).thenReturn(loc2);
-
-            when(chestLockService.isContainerLocked(lockedBlock)).thenReturn(true);
-            when(chestLockService.isContainerLocked(normalBlock)).thenReturn(false);
-
-            List<Block> blockList = new ArrayList<>(Arrays.asList(lockedBlock, normalBlock));
-            EntityExplodeEvent event = mock(EntityExplodeEvent.class);
-            when(event.blockList()).thenReturn(blockList);
-
-            listener.onEntityExplode(event);
-
-            assertThat(blockList).doesNotContain(lockedBlock);
-            assertThat(blockList).contains(normalBlock);
-        }
-
-        @Test
-        @DisplayName("Should skip when feature is disabled")
-        void shouldSkipWhenDisabled() {
-            config.setChestLockEnabled(false);
-
-            EntityExplodeEvent event = mock(EntityExplodeEvent.class);
-
-            listener.onEntityExplode(event);
-
-            verify(event, never()).blockList();
-        }
+    @Test
+    void doesNotRefuseEmptyAirUnlockedChestOrNonContainerBlock() {
+        var air = new PlayerInteractEvent(stranger, Action.RIGHT_CLICK_AIR, null, null, BlockFace.UP,
+                EquipmentSlot.HAND);
+        var initial = air.useInteractedBlock();
+        server.getPluginManager().callEvent(air);
+        assertThat(air.useInteractedBlock()).isEqualTo(initial);
+        assertThat(interact(stranger, Action.RIGHT_CLICK_BLOCK, unlocked).useInteractedBlock())
+                .isNotEqualTo(Event.Result.DENY);
+        assertThat(interact(stranger, Action.RIGHT_CLICK_BLOCK, piston).useInteractedBlock())
+                .isNotEqualTo(Event.Result.DENY);
+        assertThat(stranger.nextComponentMessage()).isNull();
     }
 
-    @Nested
-    @DisplayName("onBlockExplode")
-    class BlockExplodeTests {
-
-        @Test
-        @DisplayName("Should remove locked blocks from explosion")
-        void shouldRemoveLockedBlocks() {
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 1, 64, 1);
-
-            Block lockedBlock = mock(Block.class);
-            when(lockedBlock.getLocation()).thenReturn(loc);
-            when(chestLockService.isContainerLocked(lockedBlock)).thenReturn(true);
-
-            List<Block> blockList = new ArrayList<>(Collections.singletonList(lockedBlock));
-            BlockExplodeEvent event = mock(BlockExplodeEvent.class);
-            when(event.blockList()).thenReturn(blockList);
-
-            listener.onBlockExplode(event);
-
-            assertThat(blockList).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Should skip when feature is disabled")
-        void shouldSkipWhenDisabled() {
-            config.setChestLockEnabled(false);
-
-            BlockExplodeEvent event = mock(BlockExplodeEvent.class);
-
-            listener.onBlockExplode(event);
-
-            verify(event, never()).blockList();
-        }
+    @Test
+    void blocksStrangersButDoesNotPoliceAnUnlockedChest() {
+        assertThat(stranger.breakBlock(locked)).isFalse();
+        assertThat(locked.getType()).isEqualTo(Material.CHEST);
+        assertThat(locks.getLock(locked.getLocation())).isSameAs(originalLock);
+        new MessageAssertions(messages).assertMessage(stranger, messages.key("essentials.lock.refusal_break"),
+                Arg.string("owner", owner.getName()));
+        assertThat(stranger.breakBlock(unlocked)).isTrue();
+        assertThat(unlocked.getType()).isEqualTo(Material.AIR);
     }
 
-    @Nested
-    @DisplayName("onPistonExtend")
-    class PistonExtendTests {
-
-        @Test
-        @DisplayName("Should cancel when pushing locked block")
-        void shouldCancelWhenPushingLockedBlock() {
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 1, 64, 1);
-
-            Block lockedBlock = mock(Block.class);
-            when(lockedBlock.getLocation()).thenReturn(loc);
-            when(chestLockService.isContainerLocked(lockedBlock)).thenReturn(true);
-
-            BlockPistonExtendEvent event = mock(BlockPistonExtendEvent.class);
-            when(event.getBlocks()).thenReturn(Collections.singletonList(lockedBlock));
-
-            listener.onPistonExtend(event);
-
-            verify(event).setCancelled(true);
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void ownerAndAdministratorCanBreakAndRemoveThePersistedLock(boolean administrator) {
+        PlayerMock breaker = administrator ? stranger : owner;
+        if (administrator) {
+            breaker.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials.lock.admin", true);
         }
 
-        @Test
-        @DisplayName("Should not cancel when no locked blocks")
-        void shouldNotCancelWhenNoLockedBlocks() {
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 1, 64, 1);
+        assertThat(breaker.breakBlock(locked)).isTrue();
+        assertThat(locked.getType()).isEqualTo(Material.AIR);
+        new TestTime(server).advanceTicks(1);
 
-            Block normalBlock = mock(Block.class);
-            when(normalBlock.getLocation()).thenReturn(loc);
-            when(chestLockService.isLocked(loc)).thenReturn(false);
-
-            BlockPistonExtendEvent event = mock(BlockPistonExtendEvent.class);
-            when(event.getBlocks()).thenReturn(Collections.singletonList(normalBlock));
-
-            listener.onPistonExtend(event);
-
-            verify(event, never()).setCancelled(true);
-        }
-
-        @Test
-        @DisplayName("Should skip when feature is disabled")
-        void shouldSkipWhenDisabled() {
-            config.setChestLockEnabled(false);
-
-            BlockPistonExtendEvent event = mock(BlockPistonExtendEvent.class);
-
-            listener.onPistonExtend(event);
-
-            verify(event, never()).setCancelled(anyBoolean());
-        }
+        assertThat(locks.getLock(locked.getLocation())).isNull();
+        assertThat(module.getDataOperator(ChestLockData.class).getById(originalLock.getId())).isNull();
     }
 
-    @Nested
-    @DisplayName("onPistonRetract")
-    class PistonRetractTests {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void bothExplosionTypesSpareOnlyLockedBlocksWhenEnabled(boolean enabled) {
+        config.setChestLockEnabled(enabled);
+        var entityTargets = new ArrayList<>(List.of(locked, unlocked));
+        var blockTargets = new ArrayList<>(entityTargets);
+        server.getPluginManager().callEvent(new EntityExplodeEvent(stranger, piston.getLocation(), entityTargets,
+                1, ExplosionResult.DESTROY));
+        server.getPluginManager().callEvent(new BlockExplodeEvent(piston, piston.getState(), blockTargets,
+                1, ExplosionResult.DESTROY));
 
-        @Test
-        @DisplayName("Should cancel when pulling locked block")
-        void shouldCancelWhenPullingLockedBlock() {
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 1, 64, 1);
-
-            Block lockedBlock = mock(Block.class);
-            when(lockedBlock.getLocation()).thenReturn(loc);
-            when(chestLockService.isContainerLocked(lockedBlock)).thenReturn(true);
-
-            BlockPistonRetractEvent event = mock(BlockPistonRetractEvent.class);
-            when(event.getBlocks()).thenReturn(Collections.singletonList(lockedBlock));
-
-            listener.onPistonRetract(event);
-
-            verify(event).setCancelled(true);
-        }
-
-        @Test
-        @DisplayName("Should not cancel when no locked blocks")
-        void shouldNotCancelWhenNoLockedBlocks() {
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 1, 64, 1);
-
-            Block normalBlock = mock(Block.class);
-            when(normalBlock.getLocation()).thenReturn(loc);
-            when(chestLockService.isLocked(loc)).thenReturn(false);
-
-            BlockPistonRetractEvent event = mock(BlockPistonRetractEvent.class);
-            when(event.getBlocks()).thenReturn(Collections.singletonList(normalBlock));
-
-            listener.onPistonRetract(event);
-
-            verify(event, never()).setCancelled(true);
-        }
-
-        @Test
-        @DisplayName("Should skip when feature is disabled")
-        void shouldSkipWhenDisabled() {
-            config.setChestLockEnabled(false);
-
-            BlockPistonRetractEvent event = mock(BlockPistonRetractEvent.class);
-
-            listener.onPistonRetract(event);
-
-            verify(event, never()).setCancelled(anyBoolean());
-        }
+        var expected = enabled ? List.of(unlocked) : List.of(locked, unlocked);
+        assertThat(entityTargets).containsExactlyElementsOf(expected);
+        assertThat(blockTargets).containsExactlyElementsOf(expected);
     }
 
-    @Nested
-    @DisplayName("onInventoryMove")
-    class InventoryMoveTests {
+    @ParameterizedTest
+    @CsvSource({"true, true, true", "true, false, false", "false, true, false"})
+    void pistonsCannotPushOrPullLockedChestsWhenEnabled(boolean enabled, boolean useLocked, boolean refused) {
+        config.setChestLockEnabled(enabled);
+        var targets = List.of(useLocked ? locked : unlocked);
+        var extend = new BlockPistonExtendEvent(piston, targets, BlockFace.EAST);
+        var retract = new BlockPistonRetractEvent(piston, targets, BlockFace.EAST);
+        server.getPluginManager().callEvent(extend);
+        server.getPluginManager().callEvent(retract);
 
-        @Test
-        @DisplayName("Should cancel hopper item move from locked container")
-        void shouldCancelHopperFromLockedContainer() {
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 1, 64, 1);
+        assertThat(extend.isCancelled()).isEqualTo(refused);
+        assertThat(retract.isCancelled()).isEqualTo(refused);
+    }
 
-            // Create a mock Container that is also an InventoryHolder
-            Container container = mock(Container.class);
-            when(container.getLocation()).thenReturn(loc);
-            // Resolved from the holder rather than from a Location: a double chest's holder is a
-            // DoubleChest, which is not a Container, so the old instanceof test skipped it entirely.
-            when(chestLockService.isContainerLocked(container)).thenReturn(true);
+    @ParameterizedTest
+    @CsvSource({"true, true, true", "true, false, false", "false, true, false"})
+    void hopperTransferIsRefusedOnlyWhenDrainingAnEnabledLock(boolean enabled, boolean useLocked, boolean refused) {
+        config.setChestLockEnabled(enabled);
+        var protectedInventory = ((Container) locked.getState()).getInventory();
+        var ordinaryInventory = ((Container) unlocked.getState()).getInventory();
+        var move = new InventoryMoveItemEvent(useLocked ? protectedInventory : ordinaryInventory,
+                new ItemStack(Material.DIAMOND), useLocked ? ordinaryInventory : protectedInventory, false);
+        server.getPluginManager().callEvent(move);
 
-            Inventory sourceInv = mock(Inventory.class);
-            when(sourceInv.getHolder()).thenReturn(container);
+        assertThat(move.isCancelled()).isEqualTo(refused);
+    }
 
-            Inventory destInv = mock(Inventory.class);
+    @Test
+    void disabledFeatureDoesNotPoliceOpeningOrBreaking() {
+        config.setChestLockEnabled(false);
 
-            InventoryMoveItemEvent event = mock(InventoryMoveItemEvent.class);
-            when(event.getSource()).thenReturn(sourceInv);
-            when(event.getDestination()).thenReturn(destInv);
-            when(event.getItem()).thenReturn(mock(ItemStack.class));
+        assertThat(interact(stranger, Action.RIGHT_CLICK_BLOCK, locked).useInteractedBlock())
+                .isNotEqualTo(Event.Result.DENY);
+        assertThat(stranger.breakBlock(locked)).isTrue();
+        new TestTime(server).advanceTicks(1);
+        assertThat(locked.getType()).isEqualTo(Material.AIR);
+        assertThat(locks.getLock(locked.getLocation())).isSameAs(originalLock);
+        assertThat(stranger.nextComponentMessage()).isNull();
+        locked.setType(Material.CHEST);
+    }
 
-            listener.onInventoryMove(event);
+    private PlayerInteractEvent interact(PlayerMock actor, Action action, Block target) {
+        var event = new PlayerInteractEvent(actor, action, null, target, BlockFace.UP, EquipmentSlot.HAND);
+        server.getPluginManager().callEvent(event);
+        return event;
+    }
 
-            verify(event).setCancelled(true);
-        }
-
-        @Test
-        @DisplayName("Should allow hopper item move from unlocked container")
-        void shouldAllowHopperFromUnlockedContainer() {
-            World world = EssentialsTestHelper.createMockWorld("world");
-            Location loc = new Location(world, 1, 64, 1);
-
-            Container container = mock(Container.class);
-            when(container.getLocation()).thenReturn(loc);
-            when(chestLockService.isLocked(loc)).thenReturn(false);
-
-            Inventory sourceInv = mock(Inventory.class);
-            when(sourceInv.getHolder()).thenReturn(container);
-
-            InventoryMoveItemEvent event = mock(InventoryMoveItemEvent.class);
-            when(event.getSource()).thenReturn(sourceInv);
-
-            listener.onInventoryMove(event);
-
-            verify(event, never()).setCancelled(true);
-        }
-
-        @Test
-        @DisplayName("Should skip when feature is disabled")
-        void shouldSkipWhenDisabled() {
-            config.setChestLockEnabled(false);
-
-            InventoryMoveItemEvent event = mock(InventoryMoveItemEvent.class);
-
-            listener.onInventoryMove(event);
-
-            verify(event, never()).setCancelled(anyBoolean());
-        }
+    private Block place(Material type) {
+        Block block = owner.getWorld().getBlockAt(++nextPosition, 70, 0);
+        block.setType(type);
+        return block;
     }
 }

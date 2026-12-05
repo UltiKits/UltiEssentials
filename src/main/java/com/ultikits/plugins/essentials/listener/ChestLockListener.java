@@ -3,9 +3,13 @@ package com.ultikits.plugins.essentials.listener;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.ChestLockData;
 import com.ultikits.plugins.essentials.service.ChestLockService;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.EventListener;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -20,6 +24,8 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 
+import java.time.Duration;
+
 /**
  * Listener for chest lock protection.
  *
@@ -30,13 +36,16 @@ import org.bukkit.event.player.PlayerInteractEvent;
 public class ChestLockListener implements Listener {
     
     @Autowired
-    private UltiToolsPlugin plugin;
+    private Messages messages;
 
     @Autowired
     private EssentialsConfig config;
 
     @Autowired
     private ChestLockService chestLockService;
+
+    @Autowired
+    private Scheduler scheduler;
     
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPlayerInteract(PlayerInteractEvent event) {
@@ -76,28 +85,14 @@ public class ChestLockListener implements Listener {
                 // the wording required the refusal to happen later so a second listener could
                 // speak, the right answer would have been to keep the generic wording and correct
                 // the declaration instead.
-                player.sendMessage(event.getAction() == Action.LEFT_CLICK_BLOCK
-                    ? breakRefusal(lock) : accessRefusal(lock));
+                sendRefusal(player, lock, event.getAction() == Action.LEFT_CLICK_BLOCK);
             }
         }
     }
 
-    /**
-     * The refusal a player gets when a lock stops them reaching a container's contents.
-     */
-    private String accessRefusal(ChestLockData lock) {
-        return String.format(plugin.i18n("essentials.lock.refusal_open"), lock.getOwnerName());
-    }
-
-    /**
-     * The refusal a player gets when a lock stops them destroying a container.
-     * <p>
-     * Shared by the two handlers that can refuse a break -- {@link #onPlayerInteract} for an
-     * ordinary mining attempt and {@link #onBlockBreak} for one driven through the API -- so the
-     * wording cannot drift between the route a player takes and the route a plugin takes.
-     */
-    private String breakRefusal(ChestLockData lock) {
-        return String.format(plugin.i18n("essentials.lock.refusal_break"), lock.getOwnerName());
+    private void sendRefusal(Player player, ChestLockData lock, boolean breaking) {
+        messages.send(player, messages.key(breaking ? "essentials.lock.refusal_break" : "essentials.lock.refusal_open"),
+                Arg.string("owner", lock.getOwnerName()));
     }
     
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -130,17 +125,23 @@ public class ChestLockListener implements Listener {
 
         if (denying != null) {
             event.setCancelled(true);
-            player.sendMessage(breakRefusal(denying));
+            sendRefusal(player, denying, true);
             return;
         }
 
-        // Remove lock when broken. The boolean is deliberately not acted on here: the break has
-        // already been allowed at this point, and ChestLockService logs the record and its location
-        // at ERROR when the store would not give it up, keeping the lock cached so the container
-        // does not appear unlocked until the next restart (UltiKits/UltiEssentials#37). Cancelling
-        // the break instead would stop an owner from ever breaking their own container while the
-        // store is failing, which is a policy choice this fix does not make.
-        chestLockService.onBlockBreak(block.getLocation());
+        Location location = block.getLocation();
+        ChestLockData originalLock = chestLockService.getLock(location);
+        if (originalLock == null) {
+            return;
+        }
+
+        Material originalType = block.getType();
+        scheduler.region(location).runLater(Duration.ofMillis(50), () -> {
+            if (!event.isCancelled() && block.getType() != originalType
+                    && chestLockService.getLock(location) == originalLock) {
+                chestLockService.onBlockBreak(location);
+            }
+        });
     }
     
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

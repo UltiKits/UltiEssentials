@@ -1,6 +1,8 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Text;
 import com.ultikits.plugins.essentials.entity.BanData;
 import com.ultikits.plugins.essentials.service.BanService;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -42,7 +44,7 @@ public class UnbanCommand extends BaseEssentialsCommand {
             // Never the "not banned" branch below: the ban record is still active, so the player is
             // still rejected at login and /banlist still lists them. Reporting "not banned" would
             // stop the operator looking just as effectively as the old false success did.
-            sender.sendMessage(i18n("essentials.unban.failed") + " (" + playerName + ")");
+            messages.send(sender, messages.key("essentials.unban.failed"), Arg.string("player", playerName));
             return;
         }
 
@@ -54,29 +56,29 @@ public class UnbanCommand extends BaseEssentialsCommand {
             // as a full unban, and broadcasting it, would tell everyone the player can
             // rejoin when the server will still reject them. See
             // BanService#isBannedInServerBanList.
-            sender.sendMessage(String.format(i18n("essentials.unban.plugin_only"), playerName));
+            messages.send(sender, messages.key("essentials.unban.plugin_only"), Arg.string("player", String.valueOf(playerName)));
         } else if (success) {
-            sender.sendMessage(String.format(i18n("essentials.unban.success"), playerName));
+            messages.send(sender, messages.key("essentials.unban.success"), Arg.string("player", String.valueOf(playerName)));
             // features.ban.broadcast-unban (UltiKits/UltiEssentials#27). The issuer has just been
             // told above, so with the switch off nothing is lost but the server-wide line.
             if (config.isUnbanBroadcast()) {
-                Bukkit.broadcastMessage(String.format(i18n("essentials.unban.broadcast"), playerName));
+                announce(sender, true, Text.of(messages.key("essentials.unban.broadcast"), Arg.string("player", playerName)));
             }
         } else if (banService.isBannedInServerBanList(playerName)) {
             // banPlayer() never writes to the server's own ban list, so a name absent from this
             // plugin's own records may still be banned there (e.g. a vanilla /ban). Reporting
             // that the same way as "not banned anywhere" would be a false "not banned" for a
             // player who is demonstrably banned -- see BanService#isBannedInServerBanList.
-            sender.sendMessage(i18n("essentials.unban.server_list_only") + playerName);
+            messages.send(sender, messages.key("essentials.unban.server_list_only"), Arg.string("player", playerName));
         } else {
-            sender.sendMessage(i18n("essentials.unban.not_banned") + playerName);
+            messages.send(sender, messages.key("essentials.unban.not_banned"), Arg.string("player", playerName));
         }
     }
     
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.unban.usage"));
-        sender.sendMessage(i18n("essentials.help.unban"));
+        messages.send(sender, messages.key("essentials.help.unban.usage"));
+        messages.send(sender, messages.key("essentials.help.unban"));
     }
     
     private List<String> suggestBannedPlayers(CommandSender sender) {

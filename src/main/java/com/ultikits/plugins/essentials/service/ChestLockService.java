@@ -2,7 +2,10 @@ package com.ultikits.plugins.essentials.service;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.ChestLockData;
+import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.interfaces.DataOperator;
@@ -16,7 +19,7 @@ import org.bukkit.block.DoubleChest;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.InventoryHolder;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 import com.ultikits.ultitools.annotations.PostConstruct;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -35,6 +38,9 @@ public class ChestLockService {
     
     @Autowired
     private UltiToolsPlugin plugin;
+
+    @Autowired
+    private Messages messages;
 
     @Autowired
     private EssentialsConfig config;
@@ -94,7 +100,7 @@ public class ChestLockService {
         for (ChestLockData lock : allLocks) {
             lockCache.put(lock.getLocationKey(), lock);
         }
-        log.info(plugin.i18n("essentials.log.locks_loaded"), lockCache.size());
+        log.info(MessageText.fallback(messages, "essentials.log.locks_loaded", Arg.number("count", lockCache.size())));
     }
     
     /**
@@ -292,7 +298,7 @@ public class ChestLockService {
             for (ChestLockData lock : locks) {
                 kept.append(' ').append(lock.getLocationKey());
             }
-            log.error(plugin.i18n("essentials.log.unlock_not_applied"), locks.size(), kept, e);
+            log.error(MessageText.fallback(messages, "essentials.log.unlock_not_applied", Arg.number("count", locks.size()), Arg.string("locations", String.valueOf(kept))), e);
             return false;
         }
         for (ChestLockData lock : locks) {

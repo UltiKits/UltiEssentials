@@ -26,22 +26,22 @@ public class SpawnCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void teleportToSpawn(@CmdSender Player player) {
         if (!config.isSpawnEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
 
         Location spawn = spawnConfig.getSpawnLocation();
         if (spawn.getWorld() == null) {
-            player.sendMessage(i18n("essentials.spawn.world_not_found"));
+            messages.send(player, messages.key("essentials.spawn.world_not_found"));
             return;
         }
 
         OwnTeleports.teleport(player, spawn);
-        player.sendMessage(i18n("essentials.spawn.success"));
+        messages.send(player, messages.key("essentials.spawn.success"));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(i18n("essentials.help.spawn"));
+        messages.send(sender, messages.key("essentials.help.spawn"));
     }
 }

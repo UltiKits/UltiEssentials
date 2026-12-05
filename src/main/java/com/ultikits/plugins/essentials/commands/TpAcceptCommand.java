@@ -1,6 +1,7 @@
 package com.ultikits.plugins.essentials.commands;
 
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.plugins.essentials.service.TpaService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
@@ -28,13 +29,13 @@ public class TpAcceptCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "")
     public void acceptTpa(@CmdSender Player player) {
         if (!config.isTpaEnabled()) {
-            player.sendMessage(i18n("essentials.error.feature_disabled"));
+            messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
         }
         
         TpaService.TpaRequest request = tpaService.getRequest(player.getUniqueId());
         if (request == null) {
-            player.sendMessage(i18n("essentials.tpa.no_pending"));
+            messages.send(player, messages.key("essentials.tpa.no_pending"));
             return;
         }
         
@@ -42,18 +43,18 @@ public class TpAcceptCommand extends BaseEssentialsCommand {
         
         switch (result) {
             case ACCEPTED:
-                player.sendMessage(i18n("essentials.tpa.accepted"));
+                messages.send(player, messages.key("essentials.tpa.accepted"));
                 // Notify sender
                 Player sender = Bukkit.getPlayer(request.getSenderUuid());
                 if (sender != null && sender.isOnline()) {
-                    sender.sendMessage(String.format(i18n("essentials.tpa.accepted_by"), player.getName()));
+                    messages.send(sender, messages.key("essentials.tpa.accepted_by"), Arg.string("player", player.getName()));
                 }
                 break;
             case SENDER_OFFLINE:
-                player.sendMessage(i18n("essentials.tpa.sender_offline"));
+                messages.send(player, messages.key("essentials.tpa.sender_offline"));
                 break;
             case NO_REQUEST:
-                player.sendMessage(i18n("essentials.tpa.no_pending"));
+                messages.send(player, messages.key("essentials.tpa.no_pending"));
                 break;
             default:
                 break;

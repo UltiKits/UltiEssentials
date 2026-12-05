@@ -1,205 +1,96 @@
 package com.ultikits.plugins.essentials.commands;
 
-import com.ultikits.plugins.essentials.config.EssentialsConfig;
-import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
-import org.bukkit.Bukkit;
-import org.bukkit.Server;
-import org.bukkit.entity.Player;
+import com.ultikits.plugins.essentials.UltiEssentials;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.UUID;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-
-@DisplayName("Inventory See Commands Tests")
+@UltiToolsTest(UltiEssentials.class)
 class InvseeCommandsTest {
+    @Autowired
+    private Messages messages;
 
-    private EssentialsConfig config;
-    private Player sender;
-    private Player target;
+    @Autowired
+    private InvseeCommand invsee;
 
-    @BeforeEach
-    void setUp() throws Exception {
-        EssentialsTestHelper.setUp();
-        config = new EssentialsConfig();
-        sender = EssentialsTestHelper.createMockPlayer("Sender", UUID.randomUUID());
-        target = EssentialsTestHelper.createMockPlayer("Target", UUID.randomUUID());
+    @Autowired
+    private EnderseeCommand endersee;
+
+    @Autowired
+    private ArmorseeCommand armorsee;
+
+    @ParameterizedTest
+    @CsvSource({"invsee, invsee, false", "endersee, endersee, true", "echest, endersee, true"})
+    void opensTheTargetsNativeInventory(String label, String command, boolean enderChest, ServerMock server) {
+        PlayerMock viewer = viewer(server);
+        PlayerMock target = server.addPlayer();
+        Inventory expected = enderChest ? target.getEnderChest() : target.getInventory();
+        drainMessages(viewer);
+
+        assertThat(viewer.performCommand(label + " " + target.getName())).isTrue();
+
+        assertThat(viewer.getOpenInventory().getTopInventory()).isSameAs(expected);
+        new MessageAssertions(messages).assertMessage(viewer, messages.key("essentials." + command + ".viewing"),
+                Arg.string("player", target.getName()));
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
-        EssentialsTestHelper.tearDown();
+    @ParameterizedTest
+    @ValueSource(strings = {"invsee", "endersee", "armorsee"})
+    void reportsAnOfflineTargetWithoutOpeningAWindow(String command, ServerMock server) {
+        PlayerMock viewer = viewer(server);
+        var before = viewer.getOpenInventory();
+
+        assertThat(viewer.performCommand(command + " NobodyOnline")).isTrue();
+
+        assertThat(viewer.getOpenInventory()).isSameAs(before);
+        new MessageAssertions(messages).assertMessage(viewer, messages.key("essentials.error.player_not_found_or_offline"));
     }
 
-    @Nested
-    @DisplayName("InvseeCommand")
-    class InvseeCommandTests {
+    @Test
+    void cannotUseInvseeOnYourself(ServerMock server) {
+        PlayerMock viewer = viewer(server);
+        var before = viewer.getOpenInventory();
 
-        private InvseeCommand command;
+        assertThat(viewer.performCommand("invsee " + viewer.getName())).isTrue();
 
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new InvseeCommand(config);
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-        }
-
-        @Test
-        @DisplayName("Should open target inventory")
-        void shouldOpenTargetInventory() {
-            PlayerInventory targetInv = mock(PlayerInventory.class);
-            when(target.getInventory()).thenReturn(targetInv);
-
-            command.invsee(sender, target);
-
-            verify(sender).openInventory(targetInv);
-            verify(sender).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle null target")
-        void shouldHandleNullTarget() {
-            command.invsee(sender, null);
-
-            verify(sender).sendMessage(anyString());
-            verify(sender, never()).openInventory(any(Inventory.class));
-        }
-
-        @Test
-        @DisplayName("Should prevent viewing own inventory")
-        void shouldPreventViewingOwnInventory() {
-            command.invsee(sender, sender);
-
-            verify(sender).sendMessage(anyString());
-            verify(sender, never()).openInventory(any(Inventory.class));
-        }
-
-        @Test
-        @DisplayName("Should handle disabled feature")
-        void shouldHandleDisabled() {
-            config.setInvseeEnabled(false);
-
-            command.invsee(sender, target);
-
-            verify(sender, never()).openInventory(any(Inventory.class));
-        }
-
-        @Test
-        @DisplayName("handleHelp should send usage message")
-        void handleHelpShouldSendUsage() {
-            command.handleHelp(sender);
-            verify(sender).sendMessage(anyString());
-        }
+        assertThat(viewer.getOpenInventory()).isSameAs(before);
+        new MessageAssertions(messages).assertMessage(viewer, messages.key("essentials.invsee.self"));
     }
 
-    @Nested
-    @DisplayName("EnderseeCommand")
-    class EnderseeCommandTests {
-
-        private EnderseeCommand command;
-
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new EnderseeCommand(config);
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
+    @ParameterizedTest
+    @ValueSource(strings = {"invsee", "endersee", "armorsee"})
+    void helpShowsTheUsage(String command, ServerMock server) {
+        PlayerMock viewer = viewer(server);
+        switch (command) {
+            case "invsee" -> invsee.handleHelp(viewer);
+            case "endersee" -> endersee.handleHelp(viewer);
+            case "armorsee" -> armorsee.handleHelp(viewer);
+            default -> throw new AssertionError(command);
         }
 
-        @Test
-        @DisplayName("Should open target ender chest")
-        void shouldOpenTargetEnderChest() {
-            Inventory enderChest = mock(Inventory.class);
-            when(target.getEnderChest()).thenReturn(enderChest);
-
-            command.endersee(sender, target);
-
-            verify(sender).openInventory(enderChest);
-            verify(sender).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle null target")
-        void shouldHandleNullTarget() {
-            command.endersee(sender, null);
-
-            verify(sender).sendMessage(anyString());
-            verify(sender, never()).openInventory(any(Inventory.class));
-        }
-
-        @Test
-        @DisplayName("Should handle disabled feature")
-        void shouldHandleDisabled() {
-            config.setInvseeEnabled(false);
-
-            command.endersee(sender, target);
-
-            verify(sender, never()).openInventory(any(Inventory.class));
-        }
-
-        @Test
-        @DisplayName("handleHelp should send usage message")
-        void handleHelpShouldSendUsage() {
-            command.handleHelp(sender);
-            verify(sender).sendMessage(anyString());
-        }
+        new MessageAssertions(messages).assertMessage(viewer, messages.key("essentials.help." + command));
     }
 
-    @Nested
-    @DisplayName("ArmorseeCommand")
-    class ArmorseeCommandTests {
+    static PlayerMock viewer(ServerMock server) {
+        PlayerMock viewer = server.addPlayer();
+        viewer.setOp(true);
+        drainMessages(viewer);
+        return viewer;
+    }
 
-        private ArmorseeCommand command;
-
-        @BeforeEach
-        void setUp() throws Exception {
-            command = new ArmorseeCommand(config);
-            EssentialsTestHelper.setField(command, "plugin", EssentialsTestHelper.getMockPlugin());
-        }
-
-        @Test
-        @DisplayName("Should open armor display inventory")
-        void shouldOpenArmorDisplay() {
-            PlayerInventory targetInv = mock(PlayerInventory.class);
-            when(target.getInventory()).thenReturn(targetInv);
-            when(targetInv.getArmorContents()).thenReturn(new ItemStack[4]);
-            when(targetInv.getItemInOffHand()).thenReturn(null);
-
-            Inventory armorInventory = mock(Inventory.class);
-            Server server = Bukkit.getServer();
-            when(server.createInventory(isNull(), eq(9), anyString())).thenReturn(armorInventory);
-
-            command.armorsee(sender, target);
-
-            verify(sender).openInventory(armorInventory);
-            verify(sender).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should handle null target")
-        void shouldHandleNullTarget() {
-            command.armorsee(sender, null);
-
-            verify(sender).sendMessage(anyString());
-            verify(sender, never()).openInventory(any(Inventory.class));
-        }
-
-        @Test
-        @DisplayName("Should handle disabled feature")
-        void shouldHandleDisabled() {
-            config.setInvseeEnabled(false);
-
-            command.armorsee(sender, target);
-
-            verify(sender, never()).openInventory(any(Inventory.class));
-        }
-
-        @Test
-        @DisplayName("handleHelp should send usage message")
-        void handleHelpShouldSendUsage() {
-            command.handleHelp(sender);
-            verify(sender).sendMessage(anyString());
+    static void drainMessages(PlayerMock player) {
+        while (player.nextComponentMessage() != null) {
         }
     }
 }

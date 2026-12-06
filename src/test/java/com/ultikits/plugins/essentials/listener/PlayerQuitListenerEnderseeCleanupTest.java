@@ -4,12 +4,15 @@ import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.RegisteredListener;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -18,14 +21,19 @@ import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Verifies that when a player quits, {@link PlayerQuitListener#onPlayerQuit} closes every other
+ * Verifies that when a player quits, {@link PlayerQuitListener#closeEnderChestViewers} closes every other
  * viewer's open view of the quitter's ender chest based on Bukkit's actual viewer list, without
  * touching the quitting player or viewers of other inventories.
+ * <p>
+ * The close runs at {@link EventPriority#MONITOR}, after every listener that may still act on the
+ * quit, so a later-priority listener that opens a new view of the quitter's ender chest during the
+ * same quit event cannot leave that view open past the cleanup (UltiKits/UltiEssentials#105).
  */
 @DisplayName("Quitting closes other players' views of the quitter's ender chest")
 @UltiToolsTest(UltiEssentials.class)
@@ -164,5 +172,46 @@ class PlayerQuitListenerEnderseeCleanupTest {
         assertThat(target.getEnderChest().getViewers()).isEmpty();
         assertThat(bystander.isOnline()).isTrue();
         assertThat(closed).isEmpty();
+    }
+
+    private void onQuit(EventPriority priority, Runnable action) {
+        Listener listener = new Listener() {
+        };
+        Plugin host = server.getPluginManager().getPlugin("UltiTools");
+        server.getPluginManager().registerEvent(PlayerQuitEvent.class, listener, priority,
+                (ignored, event) -> action.run(), host);
+        registeredListeners.add(listener);
+    }
+
+    @Test
+    @DisplayName("A view opened by a later-priority quit listener is still closed (#105)")
+    void viewOpenedByLaterPriorityQuitListenerIsClosed() {
+        PlayerMock target = online("Target");
+        PlayerMock admin = admin("Admin");
+        List<Boolean> reopened = new ArrayList<>();
+        // A third-party listener at HIGHEST -- later than the default NORMAL -- makes an admin
+        // run /endersee on the quitting player while the quit event is still being dispatched.
+        onQuit(EventPriority.HIGHEST, () -> {
+            reopened.add(admin.performCommand("endersee " + target.getName()));
+            reopened.add(admin.getOpenInventory().getTopInventory() == target.getEnderChest());
+        });
+
+        assertThat(target.disconnect()).isTrue();
+
+        assertThat(reopened).containsExactly(true, true);
+        assertThat(admin.getOpenInventory().getTopInventory()).isNull();
+        assertThat(admin.getOpenInventory().getType()).isEqualTo(InventoryType.CRAFTING);
+        assertThat(target.getEnderChest().getViewers()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("The ender chest view cleanup is registered at MONITOR priority; the other quit cleanup stays at NORMAL (#105)")
+    void enderChestCleanupIsRegisteredAtMonitor() {
+        List<EventPriority> priorities = Arrays.stream(PlayerQuitEvent.getHandlerList().getRegisteredListeners())
+                .filter(registered -> registered.getListener() instanceof PlayerQuitListener)
+                .map(RegisteredListener::getPriority)
+                .toList();
+
+        assertThat(priorities).containsExactlyInAnyOrder(EventPriority.NORMAL, EventPriority.MONITOR);
     }
 }

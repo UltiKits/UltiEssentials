@@ -28,8 +28,8 @@ for UAT execution and issue reconciliation — the public description of these f
   the framework's `@Scheduled` annotation (0 sites) — see that row's own note. The lifecycle rows under
   `## Lifecycle` are `event` rows with no `@EventHandler` site behind them,
   `ultiessentials.lock.protect-whole-container` is an `event` row whose behaviour runs inside every
-  `ChestLockListener` handler rather than in one of its own, and `ultiessentials.tpa.clear-on-quit` and `ultiessentials.endersee.close-on-target-quit`
-  run in the same `PlayerQuitListener` handler as `ultiessentials.cleanup.on-quit`, so the 22
+  `ChestLockListener` handler rather than in one of its own, and `ultiessentials.tpa.clear-on-quit`
+  runs in the same `PlayerQuitListener` handler as `ultiessentials.cleanup.on-quit`, so the 23
   `@EventHandler` sites in the positive control below count handler methods, not all 33 `event` rows: `/ul reload`, an unload and
   start-up are framework-invoked lifecycle steps, not commands this repository maps or config reads,
   so `event` is the closest-fitting Kind.
@@ -96,9 +96,10 @@ rather than an error:
 
 **Positive control:** the line-start form returns `@CmdExecutor` = 42 (classes), `@CmdMapping` =
 62 (formats), `@EventListener` = 12 (classes — 11 in `listener/`, 1 in `commands/BackCommand.java`
-which is simultaneously a command executor and an event listener), `@EventHandler` = 22 (handler
+which is simultaneously a command executor and an event listener), `@EventHandler` = 23 (handler
 methods across those 12 classes; `JoinQuitListener#hideVanishedPlayers` became the 22nd with
-UltiKits/UltiEssentials#32), `@Scheduled` = 0, `@ConditionalOnConfig` = 0, `@ConfigEntity` = 5
+UltiKits/UltiEssentials#32 and `PlayerQuitListener#closeEnderChestViewers` the 23rd with
+UltiKits/UltiEssentials#105), `@Scheduled` = 0, `@ConditionalOnConfig` = 0, `@ConfigEntity` = 5
 (classes), `@ConfigEntry` = 79, `@Table` = 4 (`HomeData`, `WarpData`, `BanData`, `ChestLockData`) —
 confirmed by reading `WhitelistCommand.java` directly (6 `@CmdMapping` sites: `add <player>`,
 `remove <player>`, `list`, `on`, `off`, `status` — the largest single-class mapping count in this
@@ -263,7 +264,7 @@ another player's inventory contents live.
 |---|---|---|---|---|---|---|---|---|
 | ultiessentials.invsee.view | Open a live, editable view of a named online target's main inventory in the sender's own inventory screen; refuses on a missing/offline target | command | `/invsee <player>` | ultiessentials.invsee | player | admin | brief | InvseeCommand#invsee |
 | ultiessentials.endersee.view | Open a live, editable view of a named online target's ender chest in the sender's own inventory screen; refuses on a missing/offline target | command | `/endersee <player>` (alias `/echest`) | ultiessentials.endersee | player | admin | brief | EnderseeCommand#endersee |
-| ultiessentials.endersee.close-on-target-quit | Close every other viewer's open view of a quitting or kicked player's ender chest during `PlayerQuitEvent`, preventing an administrator's live `/endersee` window from staying open across disconnect and causing item duplication or loss. Closing inside `PlayerQuitEvent` is verified by `PlayerQuitListenerEnderseeCleanupTest`; that `PlayerQuitEvent` runs before player-data save is established by Paper 26.3 build 258 `PlayerList#remove` bytecode ordering rather than real-server client UAT (which observes window closure and item conservation across disconnect or kick and rejoin). | event | quit or be kicked from the server while another player has `/endersee <target>` (or any view of the target's ender chest) open | n/a | n/a | admin | brief | PlayerQuitListener#onPlayerQuit |
+| ultiessentials.endersee.close-on-target-quit | Close every other viewer's open view of a quitting or kicked player's ender chest during `PlayerQuitEvent`, preventing an administrator's live `/endersee` window from staying open across disconnect and causing item duplication or loss. The close runs in its own handler at `MONITOR` priority, after every other priority, so a view that another plugin's `HIGHEST`-or-earlier quit listener opens during the same quit event (for example by making an administrator run `/endersee <quitter>`) is closed as well (UltiKits/UltiEssentials#105); a view opened by another `MONITOR` listener, which by Bukkit's contract must not change state, is outside this guarantee. Closing inside `PlayerQuitEvent`, and at `MONITOR`, is verified by `PlayerQuitListenerEnderseeCleanupTest`; that `PlayerQuitEvent` runs before player-data save is established by Paper 26.3 build 258 `PlayerList#remove` bytecode ordering rather than real-server client UAT (which observes window closure and item conservation across disconnect or kick and rejoin). | event | quit or be kicked from the server while another player has `/endersee <target>` (or any view of the target's ender chest) open | n/a | n/a | admin | brief | PlayerQuitListener#closeEnderChestViewers |
 | ultiessentials.armorsee.view | Open a read-only 9-slot view of an online player's equipment. Helmet, chestplate, leggings and boots appear in slots 0–3; the off-hand item is in slot 5. Equipment cannot be taken or placed. Players with permission can also inspect their own equipment. | command | `/armorsee <player>` | ultiessentials.armorsee | player | admin | brief | ArmorseeCommand#armorsee |
 
 ## Moderation

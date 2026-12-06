@@ -6,10 +6,13 @@ import com.ultikits.plugins.essentials.service.TeleportService;
 import com.ultikits.plugins.essentials.service.TpaService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.EventListener;
+import org.bukkit.entity.HumanEntity;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 
+import java.util.ArrayList;
 import java.util.UUID;
 
 /**
@@ -26,7 +29,8 @@ public class PlayerQuitListener implements Listener {
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-        UUID uuid = event.getPlayer().getUniqueId();
+        Player target = event.getPlayer();
+        UUID uuid = target.getUniqueId();
 
         // Clean up BackCommand temporary data
         BackCommand.removePlayer(uuid);
@@ -40,5 +44,14 @@ public class PlayerQuitListener implements Listener {
         // task, instead of leaving the other party's request "busy" until it times out
         // (UltiKits/UltiEssentials#30).
         tpaService.onPlayerQuit(uuid);
+
+        // Close every other player's view of the quitter's ender chest before Paper saves
+        // player data; unlike /invsee, Paper keeps /endersee views open across disconnect.
+        // Copy getViewers() first because closeInventory() removes from Bukkit's live list.
+        for (HumanEntity viewer : new ArrayList<>(target.getEnderChest().getViewers())) {
+            if (!viewer.equals(target)) {
+                viewer.closeInventory();
+            }
+        }
     }
 }

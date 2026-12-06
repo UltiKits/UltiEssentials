@@ -25,6 +25,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Disconnecting while an administrator has `/endersee` open now closes every other viewer's ender chest window during `PlayerQuitEvent` before player data is saved, preventing post-quit item duplication or loss.
+- 玩家下线时，若管理员仍打开着 `/endersee` 窗口，会在 `PlayerQuitEvent` 中于玩家数据存盘前自动关闭其他查看者的末影箱视图，防止下线后继续操作导致的物品复制或丢失。
 - Disconnecting during a `/home` or `/warp` countdown cancels the pending teleport. After reconnecting, players can start a new teleport without restarting the server.
 - 在 `/home` 或 `/warp` 倒计时中下线会取消待处理的传送。玩家重连后可直接重新传送，无需重启服务器。
 - Fixed a 6.x item duplication bug: `/armorsee` now shows equipment in a read-only 9-slot window. The helmet-to-boots order, off-hand slot, permission and self-inspection are unchanged. `/invsee` and `/endersee` still edit the target's live inventories.

@@ -25,6 +25,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The quit-time close of other players' `/endersee` windows now runs at `MONITOR` priority, after every other plugin's quit listeners, so a window another plugin opens on the quitting player's ender chest during the same quit is closed too ([#105](https://github.com/UltiKits/UltiEssentials/issues/105)).
+- 玩家下线时关闭其他人 `/endersee` 窗口的步骤改在 `MONITOR` 优先级执行，排在其他插件的下线监听之后；其他插件在同一次下线过程中为该玩家末影箱打开的窗口也会被关闭（[#105](https://github.com/UltiKits/UltiEssentials/issues/105)）。
 - Disconnecting while an administrator has `/endersee` open now closes every other viewer's ender chest window during `PlayerQuitEvent` before player data is saved, preventing post-quit item duplication or loss.
 - 玩家下线时，若管理员仍打开着 `/endersee` 窗口，会在 `PlayerQuitEvent` 中于玩家数据存盘前自动关闭其他查看者的末影箱视图，防止下线后继续操作导致的物品复制或丢失。
 - Disconnecting during a `/home` or `/warp` countdown cancels the pending teleport. After reconnecting, players can start a new teleport without restarting the server.

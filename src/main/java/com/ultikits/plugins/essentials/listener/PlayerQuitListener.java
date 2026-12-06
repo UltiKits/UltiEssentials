@@ -9,6 +9,7 @@ import com.ultikits.ultitools.annotations.EventListener;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 
@@ -44,9 +45,22 @@ public class PlayerQuitListener implements Listener {
         // task, instead of leaving the other party's request "busy" until it times out
         // (UltiKits/UltiEssentials#30).
         tpaService.onPlayerQuit(uuid);
+    }
 
-        // Close every other player's view of the quitter's ender chest before Paper saves
-        // player data; unlike /invsee, Paper keeps /endersee views open across disconnect.
+    /**
+     * Closes every other player's view of the quitter's ender chest before Paper saves player
+     * data; unlike /invsee, Paper keeps /endersee views open across disconnect.
+     * <p>
+     * Runs at {@link EventPriority#MONITOR}, after every listener that may still act on the quit,
+     * so a view another plugin opens during the same quit event (for example by making an admin run
+     * {@code /endersee <quitter>} at {@code HIGHEST}) is closed too (UltiKits/UltiEssentials#105).
+     * Closing a view only reacts to the quit; it does not change the event's outcome.
+     *
+     * @param event the quit event
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void closeEnderChestViewers(PlayerQuitEvent event) {
+        Player target = event.getPlayer();
         // Copy getViewers() first because closeInventory() removes from Bukkit's live list.
         for (HumanEntity viewer : new ArrayList<>(target.getEnderChest().getViewers())) {
             if (!viewer.equals(target)) {

@@ -404,9 +404,9 @@ that plugin is disabled — but the *hook* runs there too: `UltiTools#onDisable`
 `PluginManager#close()`, which calls `unregister()` and so `unregisterSelf()` on every loaded module
 (`close()` isolates a module whose hook throws, so a failure here cannot skip another module's
 unregistration or the framework's own config save). The visible consequence of that is one file:
-`NamePrefixService#shutdown` empties teams on the server's main scoreboard, which Bukkit persists to
-`world/data/scoreboard.dat`, so a clean stop now writes entries out of that file that it previously
-left in. Players get their prefix back about a second after rejoining, from the same update task.
+`NamePrefixService#shutdown` empties teams on the server's main scoreboard, which the server saves
+with the main world's data. After a clean stop, inspect the main world's saved scoreboard.
+Players get their prefix back about a second after rejoining, from the same update task.
 `shutdown()` empties each `up_` team but does not unregister it, on unload as on reload. That is a
 deliberate carry-over, not an oversight: the method is shared with `/ul reload`, where the team is
 needed again moments later, and a re-installed module finds and reuses the existing team rather than

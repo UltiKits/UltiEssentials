@@ -401,7 +401,7 @@ to keep the module installed before the restart.
 | `essentials.config.essentials.features.tpa.allow-cross-world` | `允许跨世界传送` | `Allow teleporting across worlds` |
 | `essentials.config.essentials.features.warp.enabled` | `启用 /warp 地标系统` | `Enable the /warp system` |
 | `essentials.config.essentials.features.warp.teleport-warmup` | `地标传送预热时间(秒)` | `Warp teleport warmup (seconds)` |
-| `essentials.config.essentials.features.ban.enabled` | `允许创建新封禁，并在登录时执行封禁检查。关闭后仍可使用 /banlist、/unban 和 /unbanip。` | `Allow new bans and enforce bans at login. When disabled, /banlist, /unban and /unbanip remain available.` |
+| `essentials.config.essentials.features.ban.enabled` | `启用封禁系统` | `Enable the ban system` |
 | `essentials.config.essentials.features.ban.broadcast-ban` | `广播封禁消息` | `Broadcast ban messages` |
 | `essentials.config.essentials.features.ban.broadcast-unban` | `广播解禁消息` | `Broadcast unban messages` |
 | `essentials.config.essentials.features.scoreboard.enabled` | `启用计分板功能` | `Enable the scoreboard` |

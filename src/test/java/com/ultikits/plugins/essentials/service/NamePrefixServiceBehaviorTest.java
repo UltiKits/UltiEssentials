@@ -111,6 +111,13 @@ class NamePrefixServiceBehaviorTest {
 
         assertThat(main.getEntryTeam(player.getName())).isSameAs(team);
         assertThat(team.getEntries()).containsExactlyInAnyOrder(player.getName(), "Other");
+
+        service.removePlayer(player);
+        assertThat(team.getEntries()).containsExactlyInAnyOrder(player.getName(), "Other");
+
+        service.updatePlayer(player);
+        service.reload();
+        assertThat(team.getEntries()).containsExactlyInAnyOrder(player.getName(), "Other");
     }
 
     @Test

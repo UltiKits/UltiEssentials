@@ -159,6 +159,21 @@ class NamePrefixServiceBehaviorTest {
     }
 
     @Test
+    void shutdownClearsRemainingEntriesAfterPlayerQuits() {
+        service.init();
+        service.updatePlayer(player);
+        Team team = main.getEntryTeam(player.getName());
+        team.addEntry("Other");
+
+        service.removePlayer(player);
+        assertThat(team.getEntries()).containsExactly("Other");
+
+        service.shutdown();
+        assertThat(main.getTeam(team.getName())).isSameAs(team);
+        assertThat(team.getEntries()).isEmpty();
+    }
+
+    @Test
     void shutdownCancelsTheCurrentTaskAndPreventsALateJoinUpdate() throws Exception {
         service.shutdown();
         service.reload();

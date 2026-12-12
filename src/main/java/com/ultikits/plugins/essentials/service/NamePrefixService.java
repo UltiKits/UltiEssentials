@@ -196,11 +196,14 @@ public class NamePrefixService {
     public void removePlayer(Player player) {
         UUID uuid = player.getUniqueId();
         updateFailures.forget(uuid);
-        Team team = playerTeams.remove(uuid);
+        Team team = playerTeams.get(uuid);
 
         if (team != null) {
             team.removeEntry(player.getName());
-            // Don't unregister team, just remove entry
+            // Keep nonempty teams tracked so shutdown can clear the remaining entries.
+            if (team.getSize() == 0) {
+                playerTeams.remove(uuid);
+            }
         }
     }
 

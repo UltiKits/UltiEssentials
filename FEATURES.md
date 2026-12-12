@@ -175,6 +175,7 @@ teleport's cancel-on-move behaviour deliberately reuses `home.cancel-on-move` â€
 carries no `warp.cancel-on-move` key of its own (`WarpService#teleportToWarp`'s own inline comment
 states this is intentional reuse, not an oversight).
 Tab completion for `/warp` and `/delwarp` quotes names containing spaces so each name is one argument.
+Both a bare prefix such as `mar` and a partial quoted name such as `"market s` can complete to `"market square"`.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|

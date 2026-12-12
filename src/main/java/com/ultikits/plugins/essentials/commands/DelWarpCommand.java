@@ -19,6 +19,7 @@ import java.util.List;
  */
 @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
 @CmdExecutor(
+    manualRegister = true,
     alias = {"delwarp", "deletewarp", "rmwarp", "removewarp"},
     permission = "ultiessentials.warp.delete",
     description = "essentials.command.delwarp.description"

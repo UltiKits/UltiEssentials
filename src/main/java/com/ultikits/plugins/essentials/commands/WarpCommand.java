@@ -22,6 +22,7 @@ import java.util.List;
  */
 @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
 @CmdExecutor(
+    manualRegister = true,
     alias = {"warp"},
     permission = "ultiessentials.warp.use",
     description = "essentials.command.warp.description"

@@ -79,6 +79,8 @@ class UltiEssentialsLanguageCatalogueTest {
                     "essentials.scoreboard.default_title", "essentials.scoreboard.default_lines"),
             site("service/EntityIdBackfillService.java", "reason", "disabled and missing configuration are distinct",
                     "essentials.log.repair_skipped_no_config", "essentials.log.repair_skipped_disabled"),
+            site("commands/WarpRegistration.java", "spec.description()", "the two warp executors supply their description keys",
+                    "essentials.command.warp.description", "essentials.command.delwarp.description"),
             site("commands/WhitelistCommand.java", "enabled ? \"essentials.whitelist.state_on\" : \"essentials.whitelist.state_off\"",
                     "the current whitelist state selects the key", "essentials.whitelist.state_on", "essentials.whitelist.state_off"),
             site("listener/ChestLockListener.java", "breaking ? \"essentials.lock.refusal_break\" : \"essentials.lock.refusal_open\"",

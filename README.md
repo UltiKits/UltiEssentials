@@ -66,11 +66,15 @@ UltiEssentials 是基于 UltiTools-API 框架开发的服务器基础功能插�
 
 Both commands accept players and console. Use numeric addresses only, without hostnames, ports, CIDR, brackets or scope suffixes. IPv6 spellings are normalized; `/banlist` displays an IP-only record with its address in the name column. Because that record stores the address as its name, `/unban <address>` typed exactly as `/banlist` shows it also lifts the IP-only ban and reports it as a player unban; use `/unbanip`, which accepts any equivalent spelling and also reports a remaining vanilla IP ban. `/banip` does not create a player UUID ban. Shared addresses affect everyone using them (including a proxy's address); use the address the server actually sees and prefer `/ban` when only one account should be blocked. No IP-address tab completion is provided.
 
-`features.ban.enabled` gates new IP bans and login enforcement; `/unbanip` still works while disabled. The existing `features.ban.broadcast-ban` and `features.ban.broadcast-unban` switches govern the announcements (which contain the IP address); the issuer always receives confirmation. Set them to `false` if addresses must not be shown to other players. `/unbanip` deactivates every matching record, including a legacy record that also carries a player UUID; independent player bans without that address remain. It reports a surviving module record as failure, not as success or not-banned.
+When `features.ban.enabled` is off, UltiEssentials stops creating new player and IP bans and stops enforcing its bans at login. Staff can still list existing bans with `/banlist` and lift them with `/unban` or `/unbanip`.
+
+The existing `features.ban.broadcast-ban` and `features.ban.broadcast-unban` switches govern the announcements (which contain the IP address); the issuer always receives confirmation. Set them to `false` if addresses must not be shown to other players. `/unbanip` deactivates every matching record, including a legacy record that also carries a player UUID; independent player bans without that address remain. It reports a surviving module record as failure, not as success or not-banned.
 
 These commands never change the separate vanilla IP ban list. A remaining vanilla IP ban is reported explicitly; lift it separately with `minecraft:pardon-ip`. Vanilla `/ban-ip` and `/pardon-ip` are not replaced. Successful lifting means this module has no active IP ban for the address, not that all other player/login restrictions are gone.
 
 新增 `/banip <IP> [原因]` 与 `/unbanip <IP>`，玩家和控制台均可使用。只接受数值 IPv4/IPv6 地址；封禁共享地址会影响该地址的全部玩家。命令仅管理本模块记录，不改动原版 IP 名单。IP 封禁记录以地址作为名称保存，因此按 `/banlist` 显示的写法执行 `/unban <地址>` 也会解除该 IP 封禁，并按玩家解封报告；建议使用 `/unbanip`，它接受等价的地址写法，并会提示仍存在的原版 IP 封禁。解封会确认全部匹配记录已停用；独立玩家封禁仍可能生效。广播包含 IP，可通过现有广播开关关闭；执行者仍会收到结果。
+
+关闭 `features.ban.enabled` 后，UltiEssentials 不再创建新的玩家或 IP 封禁，也不再在登录时执行本模块的封禁。管理员仍可用 `/banlist` 查看现有封禁，并用 `/unban` 或 `/unbanip` 解除封禁。
 
 ### Staff recall / 管理员召回
 
@@ -78,9 +82,13 @@ These commands never change the separate vanilla IP ban list. A remaining vanill
 
 `features.recall.enabled` in `config/essentials.yml` defaults to `true` and now actually gates this command. Set it to `false` and run `/ul reload UltiEssentials` to refuse recalls. An existing `false` stays false; the module does not migrate or overwrite your choice. This key was removed in 6.3.0 when no command existed; with the implemented command it is live again and is no longer warned about as removed. A new JAR still requires a server restart.
 
+**UltiMail compatibility.** UltiEssentials owns `/recall <player>` for staff teleports. When installing both modules, use an UltiMail build that provides `/mail recall` without registering `/recall`. The aliases `/inbox recall` and `/callback` are safe. UltiEssentials 3.0.0 and UltiMail 3.0.0 both claim `/recall` on UltiTools-API 7.1.0. The first module to register wins and the other recall command fails to register. If UltiMail loads first, `/recall` can act on notifications. Setting `features.recall.enabled` to `false` blocks staff summons but does not release `/recall`.
+
 `/recall Traveler` 会立即把完整用户名为 `Traveler` 的在线玩家传送到你当前的位置和朝向，允许跨世界，你自己不会移动。用户名不区分大小写，但不接受名字前缀。仅玩家可执行，需要独立的 `ultiessentials.recall.other` 权限；拥有 `/back` 或 `/tpahere` 权限不代表可以召回别人。不能召回自己，控制台不可用，无冷却、无预热。需要对方同意时用 `/tpahere`。没有 `ultiessentials.hide.see` 权限时，隐身目标按离线处理，也不会出现在补全中。其他插件取消传送时只提示失败；成功时双方收到通知。被召回者另有 `/back` 权限且该功能开启时，可以返回原位。
 
 `config/essentials.yml` 中的 `features.recall.enabled` 默认 `true`，现在会真正控制召回命令。改为 `false` 后执行 `/ul reload UltiEssentials` 即可禁用；旧文件中已有的 `false` 不会被覆盖。该键在 6.3.0 因命令尚不存在而删除，现在恢复为有效设置，不再报告“已移除”。更换 JAR 仍需重启。
+
+**UltiMail 兼容性。** 管理员使用 UltiEssentials 的 `/recall <player>` 传送玩家。请搭配提供 `/mail recall` 且不注册独立的 `/recall` 命令的 UltiMail 版本。`/inbox recall` 和 `/callback` 不会造成冲突。在 UltiTools-API 7.1.0 上，UltiEssentials 3.0.0 和 UltiMail 3.0.0 都会注册 `/recall`，只有先注册的模块能成功。若 UltiMail 先注册，执行 `/recall` 可能会发送通知，而非传送玩家。将 `features.recall.enabled` 设为 `false` 只会禁用管理员召回功能，不会释放 `/recall` 命令名。
 
 ### Ban command completion / 封禁命令补全
 

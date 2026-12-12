@@ -1,5 +1,7 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.WarpData;
@@ -12,13 +14,22 @@ import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.plugin.lifecycle.event.registrar.ReloadableRegistrarEvent;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.Location;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.command.CommandSourceStackMock;
+import org.mockbukkit.mockbukkit.command.brigadier.PaperCommandsMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import org.mockbukkit.mockbukkit.plugin.lifecycle.event.LifecycleEventRunnerMock;
 
 import java.util.List;
 import java.util.Locale;
@@ -63,6 +74,83 @@ class WarpCommandsTest {
         config.setWarpTeleportWarmup(0);
         warps.getAllWarps().forEach(record -> warps.deleteWarp(record.getName()));
         player.disconnect();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"warp,''", "delwarp,''", "warp,mar", "delwarp,mar"})
+    void quotesMultiwordWarpSuggestions(String label, String prefix) throws CommandSyntaxException {
+        var dispatcher = dispatcher();
+        var source = new CommandSourceStackMock(origin, player, player);
+        assertThat(player.teleport(destination)).isTrue();
+        run("setwarp \"market square\"");
+        assertThat(player.teleport(origin)).isTrue();
+        seed("market");
+
+        String input = label + " " + prefix;
+        var suggestions = dispatcher.getCompletionSuggestions(dispatcher.parse(input, source)).join().getList();
+        assertThat(suggestions).extracting(s -> s.apply(input))
+                .contains(label + " market", label + " \"market square\"")
+                .doesNotContain(label + " market square");
+
+        String command = suggestions.stream().filter(s -> s.getText().equals("\"market square\""))
+                .findFirst().orElseThrow().apply(input);
+        dispatcher.execute(command, source);
+        if (label.equals("warp")) {
+            assertThat(player.getLocation()).isEqualTo(destination);
+        } else {
+            assertThat(warps.getWarp("market square")).isNull();
+            assertThat(warps.getWarp("market")).isNotNull();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"warp", "delwarp"})
+    void completesInsideQuotedWarpName(String label) {
+        var dispatcher = dispatcher();
+        seed("market square");
+        String input = label + " \"market s";
+        var parsed = dispatcher.parse(input, new CommandSourceStackMock(origin, player, player));
+        assertThat(dispatcher.getCompletionSuggestions(parsed).join().getList())
+                .extracting(s -> s.apply(input)).containsExactly(label + " \"market square\"");
+    }
+
+    @Test
+    void keepsWarpVisibilityPermissionsAndDeleteAliases(ServerMock server) throws CommandSyntaxException {
+        var dispatcher = dispatcher();
+        var source = new CommandSourceStackMock(origin, player, player);
+        var console = new CommandSourceStackMock(origin, server.getConsoleSender(), null);
+        run("setwarp \"staff lounge\" example.warp.staff");
+        expect("essentials.warp.created_with_permission", Arg.string("warp", "staff lounge"),
+                Arg.string("permission", "example.warp.staff"));
+        var parsed = dispatcher.parse("warp sta", source);
+        assertThat(dispatcher.getCompletionSuggestions(parsed).join().getList()).isEmpty();
+        for (String label : List.of("delwarp", "deletewarp", "rmwarp", "removewarp")) {
+            assertThat(dispatcher.getRoot().getChild(label).canUse(console)).isFalse();
+            var input = dispatcher.parse(label + " sta", source);
+            assertThat(dispatcher.getCompletionSuggestions(input).join().getList())
+                    .extracting(s -> s.getText()).containsExactly("\"staff lounge\"");
+        }
+        dispatcher.execute("rmwarp help", source);
+        expectHelp("delwarp");
+        player.addAttachment(framework, "ultiessentials.warp.delete", false);
+        assertThat(dispatcher.getRoot().getChild("delwarp").canUse(source)).isFalse();
+    }
+
+    @Test
+    void acceptsUnquotedPunctuationAndUnicode() {
+        seed("café:west");
+        run("warp café:west");
+        assertThat(player.getLocation()).isEqualTo(destination);
+        run("rmwarp café:west");
+        assertThat(warps.getWarp("café:west")).isNull();
+    }
+
+    private CommandDispatcher<CommandSourceStack> dispatcher() {
+        var registrar = new PaperCommandsMock();
+        registrar.newDispatcher();
+        LifecycleEventRunnerMock.INSTANCE.callReloadableRegistrarEvent(LifecycleEvents.COMMANDS,
+                registrar, Plugin.class, ReloadableRegistrarEvent.Cause.RELOAD);
+        return registrar.getDispatcherInternal();
     }
 
     @Test

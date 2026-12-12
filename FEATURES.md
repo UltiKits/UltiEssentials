@@ -95,7 +95,7 @@ rather than an error:
    `UltiEssentials.java` — exactly the case the anchor exists to exclude.
 
 **Positive control:** the line-start form returns `@CmdExecutor` = 42 (classes), `@CmdMapping` =
-62 (formats), `@EventListener` = 12 (classes — 11 in `listener/`, 1 in `commands/BackCommand.java`
+59 (formats), `@EventListener` = 12 (classes — 11 in `listener/`, 1 in `commands/BackCommand.java`
 which is simultaneously a command executor and an event listener), `@EventHandler` = 23 (handler
 methods across those 12 classes; `JoinQuitListener#hideVanishedPlayers` became the 22nd with
 UltiKits/UltiEssentials#32 and `PlayerQuitListener#closeEnderChestViewers` the 23rd with
@@ -106,14 +106,14 @@ confirmed by reading `WhitelistCommand.java` directly (6 `@CmdMapping` sites: `a
 module) and `ChestLockListener.java` (7 `@EventHandler` sites: `onPlayerInteract`, `onBlockBreak`,
 `onEntityExplode`, `onBlockExplode`, `onPistonExtend`, `onPistonRetract`, `onInventoryMove` — the
 largest single-class handler count). `ultiessentials.whitelist.add` (`WhitelistCommand#add`) is
-this module's standing positive control for the command-row count: 62 `@CmdMapping` sites, each the
-Source of exactly one `command`-Kind row below, checked by identity, not merely by count — a table that
-reports 42 (classes) instead of 62 (formats) is wrong. There are 63 `command` rows: the extra row,
-`ultiessentials.home.set-named.outcome-verified`,
-is a second row on `/sethome <name>` whose Source is `HomeService#setHome`, not a mapping (re-measured
-when the `@EventHandler` count above was updated; the earlier figure of 57 rows predates that row).
+this module's standing positive control for the command-row count: 59 `@CmdMapping` sites.
+The 63 command rows include a second outcome for `/sethome <name>` and separate rows for
+omitted and explicit reasons on each of the three ban mappings.
 
 ## Teleportation & World Presence
+
+`/tpa`, `/tpahere`, `/heal`, `/feed`, `/fly`, `/gm`, `/invsee`, `/endersee` and `/armorsee` require a full online username only when specifying a target. Use `/heal`, `/feed`, `/fly` or `/gm <mode>` without a player name to act on yourself.
+Their player arguments complete online names visible under both Bukkit and module rules when the sender has permission. `/gm` also completes mode names and aliases. `/home` and `/delhome` complete the sender’s own saved names. To complete a name containing spaces, press Tab before typing the name or start with a double quote. The suggestion includes the quotes.
 
 `SpawnCommand`/`SetSpawnCommand` (class permission `ultiessentials.spawn.teleport` /
 `ultiessentials.spawn.set`), `LobbyCommand`/`SetLobbyCommand` (`ultiessentials.lobby.teleport` /
@@ -174,6 +174,8 @@ access permission node, checked separately from the `warp.use` command permissio
 teleport's cancel-on-move behaviour deliberately reuses `home.cancel-on-move` — `WarpService`
 carries no `warp.cancel-on-move` key of its own (`WarpService#teleportToWarp`'s own inline comment
 states this is intentional reuse, not an oversight).
+Tab completion for `/warp` and `/delwarp` quotes names containing spaces so each name is one argument.
+Both a bare prefix such as `mar` and a partial quoted name such as `"market s` can complete to `"market square"`.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -279,26 +281,43 @@ and kicks every connection sharing the canonical address. No address completion 
 also deactivates legacy combined UUID/IP records as a whole; independent UUID bans remain. Both use
 the existing broadcast switches (announcements contain the IP); vanilla IP bans remain independent.
 
-`BanCommand`/`UnbanCommand`/`BanListCommand`/`TempBanCommand` (gated by `features.ban.enabled`,
-backed by `BanService` and the persisted `BanData` entity — see `## Data Persistence`) and
+When `features.ban.enabled` is off, `/ban`, `/tempban`, and `/banip` cannot create new bans,
+and UltiEssentials stops enforcing its bans at login. Staff can still list existing bans
+with `/banlist` and lift them with `/unban` or `/unbanip`.
+
 `WhitelistCommand` (gated by `features.whitelist.enabled`, backed directly by Bukkit's own
 `OfflinePlayer#setWhitelisted`/`Bukkit#setWhitelist`, no plugin-owned persistence of its own).
-`BanListener` enforces bans at login. `banPlayer`/`unbanPlayerByName` never touch the server's own
+`banPlayer`/`unbanPlayerByName` never touch the server's own
 vanilla ban list — a name unbanned by this plugin's commands may still be banned by a separate
 vanilla `/ban`, and `UnbanCommand`/`BanService#isBannedInServerBanList` exist specifically to
 report that distinction rather than a false "not banned anywhere".
+Both `/ban` and `/tempban` look up the supplied name with `Bukkit.getOfflinePlayer`. The player
+must be online or have played on this server. Otherwise only the issuer receives an explanation,
+and the command neither saves nor announces a ban.
+
+After switching from offline mode to online mode, finish player data migration before using
+either command on offline players. When only the old offline UUID save exists, Paper 26.3 can
+rename it with an `.offline-read` suffix during the history check. The command does not write
+a replacement save under the online UUID.
+
+When bans are enabled and the valid target has no active ban, both forms of
+`/tempban` reject durations whose millisecond total or expiry timestamp exceeds
+the signed 64-bit range. The issuer sees the invalid-duration message and
+examples, and no ban is stored.
+
+Ban reasons consume the remaining text. Double quotes around a reason are optional.
 The three name-ban commands use UltiTools-API 7.1.0 completion providers. If there are no
 matching candidates, no suggestions are shown to players or the server console.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ultiessentials.ban.ban | Permanently ban a player (online or previously-seen offline) with the default reason `No reason` when none is given (in the server's language at the time of the ban, and stored with the ban), kicking them immediately if online, and announcing the ban — to the whole server, or to the issuer alone when `features.ban.broadcast-ban` is `false`. Completing `<player>` (here and in `/tempban`) uses sender-aware providers for players and the server console, with case-insensitive prefix matching and framework permission/target filtering. Players without `ultiessentials.hide.see` do not see vanished targets; non-player senders see all online players (UltiKits/UltiEssentials#56, #96). `/ban` deliberately takes over the vanilla `/ban` of the same name (maintainer decision 2026-09-27, UltiKits/UltiEssentials#61): it records the ban in this module's own store, not in the server's ban list, and the vanilla command stays reachable as `minecraft:ban`. | command | `/ban <player>` (alias `/eban`) | ultiessentials.ban | both | admin | brief | BanCommand#ban, BaseEssentialsCommand#suggestBanPlayers |
-| ultiessentials.ban.ban-with-reason | Permanently ban a player with a given reason, kicking them immediately if online, and announcing the ban and reason — to the whole server, or to the issuer alone when `features.ban.broadcast-ban` is `false` | command | `/ban <player> <reason>` | ultiessentials.ban | both | admin | brief | BanCommand#banWithReason |
-| ultiessentials.ban.tempban | Temporarily ban a player for a parsed duration (`1d`/`2h`/`30m`/`1w`, combinable e.g. `1d12h30m`) with the same default reason as `ultiessentials.ban.ban` (see that row), rejecting invalid durations including trailing digits without a unit (e.g. `1h30`), and announcing the ban as `ultiessentials.ban.ban` does. Player and server-console completion uses the same online-name provider as `/ban`; duration presets (`1h`, `6h`, `12h`, `1d`, `3d`, `7d`, `30d`, `1w`) are prefix-filtered through the framework | command | `/tempban <player> <duration>` | ultiessentials.ban.temp | both | admin | brief | TempBanCommand#tempban, TempBanCommand#suggestDurations, BaseEssentialsCommand#suggestBanPlayers |
-| ultiessentials.ban.tempban-with-reason | Temporarily ban a player for a parsed duration with a given reason, announcing the ban and reason as `ultiessentials.ban.ban-with-reason` does | command | `/tempban <player> <duration> <reason>` | ultiessentials.ban.temp | both | admin | brief | TempBanCommand#tempbanWithReason |
-| ultiessentials.ban.unban | Unban a player by name (this plugin's own record only), reporting one of four distinct outcomes depending on whether the plugin's own record and/or the server's own vanilla ban list currently ban the name (see section note); the two success outcomes are reported only once no active record remains for the name (re-queried after the deactivation, because the framework's `update(T)` returns no affected-row count), so the unban broadcast (sent on the plain-success outcome only, and only while `features.ban.broadcast-unban` is `true`) cannot fire for a ban that is still in force; a ban record that survives the attempt is reported as a failure to lift it, never as a name that was never banned. An IP-only record (from `/banip`) stores its canonical address as its name, so `/unban <address>` spelled exactly that way also deactivates it and reports a player unban; `/unbanip` is the intended command for addresses (#94). Player and server-console completion suggests distinct names from this module's active, unexpired records (including IP-only names), not online players or the vanilla ban list; prefix matching is case-insensitive and framework permission/target filtering applies (#96). If no active ban matches, completion returns no suggestions for either sender | command | `/unban <player>` | ultiessentials.unban | both | admin | brief | UnbanCommand#unban, UnbanCommand#suggestBannedPlayers |
-| ultiessentials.ban.ip-create | Permanently ban a canonical numeric IPv4/IPv6 address without a player UUID; verify insertion before kicking every matching online connection and confirming to the issuer; duplicate, disabled, invalid and failed writes are distinct outcomes; broadcast only with `features.ban.broadcast-ban` | command | `/banip <ip>` | ultiessentials.banip | both | admin | brief | BanIpCommand#ban, BanService#banIp |
-| ultiessentials.ban.ip-create-with-reason | Same IP-only ban with an explicit reason, retained in the record and kick message | command | `/banip <ip> <reason>` | ultiessentials.banip | both | admin | brief | BanIpCommand#banWithReason |
+| ultiessentials.ban.ban | Permanently ban a player (online or previously-seen offline) with the default reason `No reason` when none is given (in the server's language at the time of the ban, and stored with the ban), kicking them immediately if online, and announcing the ban — to the whole server, or to the issuer alone when `features.ban.broadcast-ban` is `false`. Completing `<player>` (here and in `/tempban`) uses sender-aware providers for players and the server console, with case-insensitive prefix matching and framework permission/target filtering. Players without `ultiessentials.hide.see` do not see vanished targets; non-player senders see all online players (UltiKits/UltiEssentials#56, #96). `/ban` deliberately takes over the vanilla `/ban` of the same name (maintainer decision 2026-09-27, UltiKits/UltiEssentials#61): it records the ban in this module's own store, not in the server's ban list, and the vanilla command stays reachable as `minecraft:ban`. | command | `/ban <player>` (alias `/eban`) | ultiessentials.ban | both | admin | brief | BanCommand#banWithReason, BaseEssentialsCommand#suggestBanPlayers |
+| ultiessentials.ban.ban-with-reason | Permanently ban a player with a given reason, kicking them immediately if online, and announcing the ban and reason — to the whole server, or to the issuer alone when `features.ban.broadcast-ban` is `false` | command | `/ban <player> <reason...>` | ultiessentials.ban | both | admin | brief | BanCommand#banWithReason |
+| ultiessentials.ban.tempban | Temporarily ban a player for a parsed duration (`1d`/`2h`/`30m`/`1w`, combinable e.g. `1d12h30m`) with the same default reason as `ultiessentials.ban.ban` (see that row), rejecting invalid durations including trailing digits without a unit (e.g. `1h30`), and announcing the ban as `ultiessentials.ban.ban` does. Player and server-console completion uses the same online-name provider as `/ban`; duration presets (`1h`, `6h`, `12h`, `1d`, `3d`, `7d`, `30d`, `1w`) are prefix-filtered through the framework | command | `/tempban <player> <duration>` | ultiessentials.ban.temp | both | admin | brief | TempBanCommand#tempbanWithReason, TempBanCommand#suggestDurations, BaseEssentialsCommand#suggestBanPlayers |
+| ultiessentials.ban.tempban-with-reason | Temporarily ban a player for a parsed duration with a given reason, announcing the ban and reason as `ultiessentials.ban.ban-with-reason` does | command | `/tempban <player> <duration> <reason...>` | ultiessentials.ban.temp | both | admin | brief | TempBanCommand#tempbanWithReason |
+| ultiessentials.ban.unban | Unban a player by case-insensitive name (this plugin’s own records only). If active matches span multiple UUIDs, tell the sender that multiple players match and leave every ban unchanged. For a unique match, verify the stored UUID after updating it. Report one of four distinct outcomes depending on whether the plugin's own record and/or the server's own vanilla ban list currently ban the name (see section note); the two success outcomes are reported only once no active record remains for the selected identity (re-queried after the deactivation, because the framework's `update(T)` returns no affected-row count), so the unban broadcast (sent on the plain-success outcome only, and only while `features.ban.broadcast-unban` is `true`) cannot fire for a ban that is still in force; a ban record that survives the attempt is reported as a failure to lift it, never as a name that was never banned. An IP-only record (from `/banip`) stores its canonical address as its name, so `/unban <address>` spelled exactly that way also deactivates it and reports a player unban; `/unbanip` is the intended command for addresses (#94). Player and server-console completion suggests distinct names from this module's active, unexpired records (including IP-only names), not online players or the vanilla ban list; prefix matching is case-insensitive and framework permission/target filtering applies (#96). If no active ban matches, completion returns no suggestions for either sender | command | `/unban <player>` | ultiessentials.unban | both | admin | brief | UnbanCommand#unban, UnbanCommand#suggestBannedPlayers |
+| ultiessentials.ban.ip-create | Permanently ban a canonical numeric IPv4/IPv6 address without a player UUID; verify insertion before kicking every matching online connection and confirming to the issuer; duplicate, disabled, invalid and failed writes are distinct outcomes; broadcast only with `features.ban.broadcast-ban` | command | `/banip <ip>` | ultiessentials.banip | both | admin | brief | BanIpCommand#banWithReason, BanService#banIp |
+| ultiessentials.ban.ip-create-with-reason | Same IP-only ban with an explicit reason, retained in the record and kick message | command | `/banip <ip> <reason...>` | ultiessentials.banip | both | admin | brief | BanIpCommand#banWithReason |
 | ultiessentials.ban.ip-lift | Deactivate every active, unexpired module record matching the canonical address; re-query before success, distinguish failed update from no active record, report a remaining vanilla IP ban without modifying it, and broadcast only plain success with `features.ban.broadcast-unban`; remains available while enforcement is disabled | command | `/unbanip <ip>` | ultiessentials.unbanip | both | admin | brief | UnbanIpCommand#unban, BanService#unbanIp |
 | ultiessentials.banlist.list | List active bans, page 1, 10 per page, each entry showing name, permanent-or-remaining-time, reason, and operator `/banlist` deliberately takes over the vanilla `/banlist` of the same name (maintainer decision 2026-09-27, UltiKits/UltiEssentials#61): it lists this module's own bans, not the server's ban list, and the vanilla command stays reachable as `minecraft:banlist`. | command | `/banlist` (alias `/bans`) | ultiessentials.banlist | both | admin | brief | BanListCommand#banlist |
 | ultiessentials.banlist.list-page | List active bans on a specific page (clamped to `1..totalPages`) | command | `/banlist <page>` | ultiessentials.banlist | both | admin | none | BanListCommand#banlistPage |
@@ -408,9 +427,12 @@ that plugin is disabled — but the *hook* runs there too: `UltiTools#onDisable`
 `PluginManager#close()`, which calls `unregister()` and so `unregisterSelf()` on every loaded module
 (`close()` isolates a module whose hook throws, so a failure here cannot skip another module's
 unregistration or the framework's own config save). The visible consequence of that is one file:
-`NamePrefixService#shutdown` empties teams on the server's main scoreboard, which Bukkit persists to
-`world/data/scoreboard.dat`, so a clean stop now writes entries out of that file that it previously
-left in. Players get their prefix back about a second after rejoining, from the same update task.
+`NamePrefixService#shutdown` empties teams on the server's main scoreboard, which the server saves
+with the main world's data. After a clean stop, inspect the main world's saved scoreboard.
+When name prefixes are enabled, the join task updates a returning player's prefix 10 ticks after
+they join, if they are still online. The separate periodic task refreshes prefixes and suffixes for
+online players. It first runs 20 ticks after the service starts, then repeats at the configured
+interval (5 seconds by default).
 `shutdown()` empties each `up_` team but does not unregister it, on unload as on reload. That is a
 deliberate carry-over, not an oversight: the method is shared with `/ul reload`, where the team is
 needed again moments later, and a re-installed module finds and reuses the existing team rather than
@@ -535,7 +557,7 @@ affects only itself.
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
 | ultiessentials.config.essentials.features.back.enabled | Enable `/back` | config | `config/essentials.yml: features.back.enabled (default: true)` | n/a | n/a | admin | brief | BackCommand#back |
-| ultiessentials.config.essentials.features.recall.enabled | Enable the staff-only `/recall <player>` summon; default true, existing false preserved; re-read on `/ul reload UltiEssentials` and consulted on every invocation, with no removed-key warning | config | `config/essentials.yml: features.recall.enabled (default: true)` | n/a | n/a | admin | brief | RecallCommand#recall |
+| ultiessentials.config.essentials.features.recall.enabled | Enable the staff-only `/recall <player>` summon (UltiEssentials retains the label when disabled, so UltiMail must provide `/mail recall` without registering `/recall`. Both `/inbox recall` and `/callback` are compatible); default true, existing false preserved; re-read on `/ul reload UltiEssentials` and consulted on every invocation, with no removed-key warning | config | `config/essentials.yml: features.recall.enabled (default: true)` | n/a | n/a | admin | brief | RecallCommand#recall |
 | ultiessentials.config.essentials.features.spawn.enabled | Enable `/spawn`, `/setspawn`, and the respawn/first-join auto-teleport listeners | config | `config/essentials.yml: features.spawn.enabled (default: true)` | n/a | n/a | admin | brief | SpawnCommand#teleportToSpawn |
 | ultiessentials.config.essentials.features.lobby.enabled | Enable `/lobby` and `/setlobby` | config | `config/essentials.yml: features.lobby.enabled (default: true)` | n/a | n/a | admin | brief | LobbyCommand#teleportToLobby |
 | ultiessentials.config.essentials.features.wild.enabled | Enable `/wild` | config | `config/essentials.yml: features.wild.enabled (default: true)` | n/a | n/a | admin | brief | WildCommand#wildTeleport |

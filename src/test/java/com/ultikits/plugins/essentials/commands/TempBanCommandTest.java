@@ -92,6 +92,7 @@ class TempBanCommandTest {
         new MessageAssertions(messages).assertMessage(sender, messages.key("essentials.ban.player_not_found"),
                 Arg.string("player", "Nobody"));
         assertThat(bans.getActiveBans()).hasSize(activeCount);
+        assertThat(sender.nextComponentMessage()).isNull();
         assertThat(observer.nextComponentMessage()).isNull();
     }
 

@@ -9,6 +9,7 @@ import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.Server;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
@@ -36,6 +37,10 @@ class BanCommandBehaviorTest {
     @Test
     void nonexistentPlayerIsRejected(ServerMock server) {
         PlayerMock sender = issuer(server);
+        PlayerMock witness = server.addPlayer("Witness");
+        witness.addAttachment(server.getPluginManager().getPlugin("UltiTools"), Server.BROADCAST_CHANNEL_USERS, true);
+        while (witness.nextComponentMessage() != null) {
+        }
         OfflinePlayer target = mock(OfflinePlayer.class);
         when(target.getUniqueId()).thenReturn(UUID.randomUUID());
         when(target.hasPlayedBefore()).thenReturn(false);
@@ -46,6 +51,8 @@ class BanCommandBehaviorTest {
         new MessageAssertions(messages).assertMessage(sender, messages.key("essentials.ban.player_not_found"),
                 Arg.string("player", "Nobody"));
         assertThat(bans.getActiveBans()).hasSize(activeCount);
+        assertThat(witness.nextComponentMessage()).isNull();
+        assertThat(sender.nextComponentMessage()).isNull();
     }
 
     @Test

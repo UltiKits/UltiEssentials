@@ -287,10 +287,20 @@ backed by `BanService` and the persisted `BanData` entity — see `## Data Persi
 vanilla ban list — a name unbanned by this plugin's commands may still be banned by a separate
 vanilla `/ban`, and `UnbanCommand`/`BanService#isBannedInServerBanList` exist specifically to
 report that distinction rather than a false "not banned anywhere".
+Both `/ban` and `/tempban` look up the supplied name with `Bukkit.getOfflinePlayer`. The player
+must be online or have played on this server. Otherwise only the issuer receives an explanation,
+and the command neither saves nor announces a ban.
+
+After switching from offline mode to online mode, finish player data migration before using
+either command on offline players. When only the old offline UUID save exists, Paper 26.3 can
+rename it with an `.offline-read` suffix during the history check. The command does not write
+a replacement save under the online UUID.
+
 When bans are enabled and the valid target has no active ban, both forms of
 `/tempban` reject durations whose millisecond total or expiry timestamp exceeds
 the signed 64-bit range. The issuer sees the invalid-duration message and
 examples, and no ban is stored.
+
 Ban reasons consume the remaining text. Double quotes around a reason are optional.
 The three name-ban commands use UltiTools-API 7.1.0 completion providers. If there are no
 matching candidates, no suggestions are shown to players or the server console.
@@ -413,9 +423,12 @@ that plugin is disabled — but the *hook* runs there too: `UltiTools#onDisable`
 `PluginManager#close()`, which calls `unregister()` and so `unregisterSelf()` on every loaded module
 (`close()` isolates a module whose hook throws, so a failure here cannot skip another module's
 unregistration or the framework's own config save). The visible consequence of that is one file:
-`NamePrefixService#shutdown` empties teams on the server's main scoreboard, which Bukkit persists to
-`world/data/scoreboard.dat`, so a clean stop now writes entries out of that file that it previously
-left in. Players get their prefix back about a second after rejoining, from the same update task.
+`NamePrefixService#shutdown` empties teams on the server's main scoreboard, which the server saves
+with the main world's data. After a clean stop, inspect the main world's saved scoreboard.
+When name prefixes are enabled, the join task updates a returning player's prefix 10 ticks after
+they join, if they are still online. The separate periodic task refreshes prefixes and suffixes for
+online players. It first runs 20 ticks after the service starts, then repeats at the configured
+interval (5 seconds by default).
 `shutdown()` empties each `up_` team but does not unregister it, on unload as on reload. That is a
 deliberate carry-over, not an oversight: the method is shared with `/ul reload`, where the team is
 needed again moments later, and a re-installed module finds and reuses the existing team rather than

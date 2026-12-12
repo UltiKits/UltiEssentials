@@ -287,8 +287,9 @@ backed by `BanService` and the persisted `BanData` entity — see `## Data Persi
 vanilla ban list — a name unbanned by this plugin's commands may still be banned by a separate
 vanilla `/ban`, and `UnbanCommand`/`BanService#isBannedInServerBanList` exist specifically to
 report that distinction rather than a false "not banned anywhere".
-Both forms of `/tempban` reject durations whose millisecond total or expiry timestamp
-exceeds the signed 64-bit range. The issuer sees the invalid-duration message and
+When bans are enabled and the valid target has no active ban, both forms of
+`/tempban` reject durations whose millisecond total or expiry timestamp exceeds
+the signed 64-bit range. The issuer sees the invalid-duration message and
 examples, and no ban is stored.
 Ban reasons consume the remaining text. Double quotes around a reason are optional.
 The three name-ban commands use UltiTools-API 7.1.0 completion providers. If there are no

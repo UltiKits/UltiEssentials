@@ -174,6 +174,24 @@ class TpaServiceTest {
     }
 
     @Test
+    void crossWorldRefusalKeepsTheOriginalExpiry() {
+        TestTime time = new TestTime(server);
+        config.setTpaAllowCrossWorld(false);
+        assertThat(tpaService.sendTpaRequest(sender, target)).isEqualTo(TpaResult.SENT);
+        time.advanceTicks(99);
+        target.setLocation(new Location(server.addSimpleWorld("remote_" + server.getWorlds().size()), 0, 64, 0));
+
+        assertThat(tpaService.acceptRequest(target)).isEqualTo(TpaResult.CROSS_WORLD_DISABLED);
+        assertThat(tpaService.getRequest(target.getUniqueId())).isNotNull();
+
+        time.advanceTicks(1);
+        assertThat(tpaService.getRequest(target.getUniqueId())).isNull();
+        MessageAssertions replies = new MessageAssertions(messages);
+        replies.assertMessage(sender, messages.key("essentials.tpa.expired"));
+        replies.assertMessage(target, messages.key("essentials.tpa.expired"));
+    }
+
+    @Test
     void aDisabledAcceptCannotMoveEitherPlayer() {
         Location original = sender.getLocation();
         assertThat(tpaService.sendTpaRequest(sender, target)).isEqualTo(TpaResult.SENT);

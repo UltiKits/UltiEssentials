@@ -102,7 +102,12 @@ public class BanService {
         }
         
         long now = System.currentTimeMillis();
-        long expireTime = duration == -1 ? -1 : now + duration;
+        long expireTime;
+        try {
+            expireTime = expirationTime(now, duration);
+        } catch (ArithmeticException overflow) {
+            return BanResult.INVALID_DURATION;
+        }
         
         BanData ban = BanData.builder()
             .uuid(UUID.randomUUID())
@@ -128,6 +133,10 @@ public class BanService {
         return BanResult.SUCCESS;
     }
     
+    static long expirationTime(long now, long duration) {
+        return duration == -1 ? -1 : Math.addExact(now, duration);
+    }
+
     /**
      * Validates a numeric address without hostname resolution and returns the same canonical text
      * used by the login event. Hostnames, ports, CIDR and scope identifiers are not accepted.
@@ -241,7 +250,23 @@ public class BanService {
      * @return what happened: the ban was lifted, there was none, or one survived
      */
     public UnbanResult unbanPlayerByName(String playerName) {
-        return deactivateActiveBans("player_name", playerName, "player name '" + playerName + "'");
+        String subject = "player name '" + playerName + "'";
+        if (normalizeIpAddress(playerName) != null) {
+            // Preserve the existing exact address path for IP-only records.
+            return deactivateActiveBans("player_name", playerName, subject);
+        }
+        // Compare in Java so storage collation cannot hide a case variant or a second identity.
+        List<BanData> matches = activeBansMatching("active", true).stream()
+            .filter(ban -> ban.getPlayerUuid() != null && playerName.equalsIgnoreCase(ban.getPlayerName()))
+            .toList();
+        if (matches.isEmpty()) {
+            return UnbanResult.NOT_BANNED;
+        }
+        String uuid = matches.getFirst().getPlayerUuid();
+        if (matches.stream().anyMatch(ban -> !uuid.equals(ban.getPlayerUuid()))) {
+            return UnbanResult.AMBIGUOUS;
+        }
+        return deactivateActiveBans(matches, "player_uuid", uuid, subject);
     }
     
     /**
@@ -290,7 +315,10 @@ public class BanService {
      * @return what happened: the ban was lifted, there was none, or one survived
      */
     private UnbanResult deactivateActiveBans(String column, String value, String subject) {
-        List<BanData> activeBans = activeBansMatching(column, value);
+        return deactivateActiveBans(activeBansMatching(column, value), column, value, subject);
+    }
+
+    private UnbanResult deactivateActiveBans(List<BanData> activeBans, String column, String value, String subject) {
         if (activeBans.isEmpty()) {
             return UnbanResult.NOT_BANNED;
         }
@@ -312,7 +340,7 @@ public class BanService {
         return UnbanResult.REMOVED;
     }
 
-    private List<BanData> activeBansMatching(String column, String value) {
+    private List<BanData> activeBansMatching(String column, Object value) {
         return banOperator.query()
             .where(column).eq(value)
             .list()
@@ -439,28 +467,26 @@ public class BanService {
                 if (number.length() == 0) {
                     return -1;
                 }
-                long value = Long.parseLong(number.toString());
-                number.setLength(0);
-                
-                switch (c) {
-                    case 'd':
-                        total += TimeUnit.DAYS.toMillis(value);
-                        break;
-                    case 'h':
-                        total += TimeUnit.HOURS.toMillis(value);
-                        break;
-                    case 'm':
-                        total += TimeUnit.MINUTES.toMillis(value);
-                        break;
-                    case 's':
-                        total += TimeUnit.SECONDS.toMillis(value);
-                        break;
-                    case 'w':
-                        total += TimeUnit.DAYS.toMillis(value * 7);
-                        break;
-                    default:
-                        return -1;
+                long value;
+                try {
+                    value = Long.parseLong(number.toString());
+                } catch (NumberFormatException overflow) {
+                    return -1;
                 }
+                number.setLength(0);
+
+                long unitMillis = switch (c) {
+                    case 'd' -> TimeUnit.DAYS.toMillis(1);
+                    case 'h' -> TimeUnit.HOURS.toMillis(1);
+                    case 'm' -> TimeUnit.MINUTES.toMillis(1);
+                    case 's' -> TimeUnit.SECONDS.toMillis(1);
+                    case 'w' -> TimeUnit.DAYS.toMillis(7);
+                    default -> 0;
+                };
+                if (unitMillis == 0 || value > (Long.MAX_VALUE - total) / unitMillis) {
+                    return -1;
+                }
+                total += value * unitMillis;
             }
         }
         
@@ -470,20 +496,22 @@ public class BanService {
     public enum BanResult {
         SUCCESS,
         ALREADY_BANNED,
-        DISABLED
+        DISABLED,
+        INVALID_DURATION
     }
 
     /**
      * What an unban did, so the caller can tell a name that was never banned from one whose ban
      * record is still in force.
      * <p>
-     * Three values rather than a boolean because reporting "not banned" for a ban that survived
+     * Reporting "not banned" for a ban that survived
      * tells the operator to stop looking while {@code /banlist} still lists the player and the
      * player is still rejected at login -- the same harm the false success had.
      */
     public enum UnbanResult {
         REMOVED,
         NOT_BANNED,
-        FAILED
+        FAILED,
+        AMBIGUOUS
     }
 }

@@ -98,7 +98,7 @@ class IpBanCommandsTest {
         assertThat(type.getAnnotation(CmdTarget.class).value()).isEqualTo(CmdTarget.CmdTargetType.BOTH);
         assertThat(Arrays.stream(type.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(CmdMapping.class))
-                .map(method -> method.getAnnotation(CmdMapping.class).format())).contains("<ip>");
+                .map(method -> method.getAnnotation(CmdMapping.class).format())).contains(type == BanIpCommand.class ? "<ip> <reason...>" : "<ip>");
 
         assertThat(issuer.performCommand(label + " help")).isTrue();
         reply(issuer, "essentials.help." + label + ".usage");
@@ -117,6 +117,13 @@ class IpBanCommandsTest {
         reply(issuer, "essentials.ipban.invalid");
         assertThat(issuer.nextComponentMessage()).isNull();
         assertThat(observer.nextComponentMessage()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"griefing spawn", "\"griefing spawn\""})
+    void acceptsQuotedAndUnquotedReasons(String reason) {
+        consoleCommand("banip 2001:db8::1 " + reason);
+        assertThat(bans.creation).isEqualTo(new Creation(IPV6, "griefing spawn", null, "Console"));
     }
 
     @ParameterizedTest
@@ -152,7 +159,7 @@ class IpBanCommandsTest {
     }
 
     @ParameterizedTest
-    @EnumSource(BanService.UnbanResult.class)
+    @EnumSource(value = BanService.UnbanResult.class, mode = EnumSource.Mode.EXCLUDE, names = "AMBIGUOUS")
     void reportsAllLiftingOutcomesWithoutFalseSuccess(BanService.UnbanResult result) {
         bans.liftResult = result;
         assertThat(issuer.performCommand("unbanip " + IPV4)).isTrue();
@@ -161,6 +168,7 @@ class IpBanCommandsTest {
             case REMOVED -> "essentials.ipunban.success";
             case FAILED -> "essentials.ipunban.failed";
             case NOT_BANNED -> "essentials.ipunban.not_banned";
+            case AMBIGUOUS -> throw new AssertionError("IP addresses cannot match ambiguous player names");
         };
         var address = Arg.string("address", IPV4);
         reply(issuer, key, address);

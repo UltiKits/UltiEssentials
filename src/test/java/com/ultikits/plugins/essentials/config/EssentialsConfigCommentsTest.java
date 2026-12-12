@@ -294,6 +294,35 @@ class EssentialsConfigCommentsTest {
         }
     }
 
+    @Test
+    @DisplayName("upgrading replaces both old ban switch comments and preserves custom comments and disabled bans")
+    void previousBanSwitchCommentsFollowTheLanguage() throws Exception {
+        Row row = rowsFor("config/essentials.yml").stream()
+                .filter(candidate -> candidate.path.equals("features.ban.enabled"))
+                .findFirst().orElseThrow();
+        Path file = configPath("config/essentials.yml");
+        String custom = "Keep bans disabled during maintenance";
+        for (String language : List.of("en", "zh")) {
+            for (String previous : List.of("Enable the ban system", "启用封禁系统", custom)) {
+                Files.deleteIfExists(file);
+                load(EssentialsConfig::new, "zh");
+                String current = Files.readString(file);
+                String generated = "ban:\n    # " + row.zh + "\n    enabled: true";
+                assertThat(current).contains(generated);
+                String legacy = current.replace(generated, "ban:\n    # " + previous + "\n    enabled: false");
+                Files.writeString(file, legacy);
+
+                EssentialsConfig config = (EssentialsConfig) load(EssentialsConfig::new, language);
+
+                String after = Files.readString(file);
+                String expected = previous.equals(custom) ? custom : ("en".equals(language) ? row.en : row.zh);
+                assertThat(commentAbove(after, row.path)).as(language + " after " + previous).isEqualTo(expected);
+                assertThat(config.isBanEnabled()).isFalse();
+                assertThat(nonCommentLines(after)).isEqualTo(nonCommentLines(legacy));
+            }
+        }
+    }
+
     // ==================== helpers ====================
 
     private AbstractConfigEntity load(Supplier<AbstractConfigEntity> config, String language) throws IOException {

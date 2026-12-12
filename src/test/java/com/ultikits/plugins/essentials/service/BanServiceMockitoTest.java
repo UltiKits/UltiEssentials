@@ -681,11 +681,12 @@ class BanServiceMockitoTest {
         @DisplayName("Should have all expected values")
         void shouldHaveAllValues() {
             BanService.BanResult[] values = BanService.BanResult.values();
-            assertThat(values).hasSize(3);
+            assertThat(values).hasSize(4);
             assertThat(values).contains(
                 BanService.BanResult.SUCCESS,
                 BanService.BanResult.ALREADY_BANNED,
-                BanService.BanResult.DISABLED
+                BanService.BanResult.DISABLED,
+                BanService.BanResult.INVALID_DURATION
             );
         }
 

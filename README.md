@@ -78,6 +78,8 @@ These commands never change the separate vanilla IP ban list. A remaining vanill
 
 `features.recall.enabled` in `config/essentials.yml` defaults to `true` and now actually gates this command. Set it to `false` and run `/ul reload UltiEssentials` to refuse recalls. An existing `false` stays false; the module does not migrate or overwrite your choice. This key was removed in 6.3.0 when no command existed; with the implemented command it is live again and is no longer warned about as removed. A new JAR still requires a server restart.
 
+**UltiMail compatibility.** UltiEssentials owns `/recall <player>` for staff teleports. When installing both modules, use an UltiMail build that registers notification recall as `/mail recall` only. UltiEssentials 3.0.0 and UltiMail 3.0.0 both claim `/recall` on UltiTools-API 7.1.0. The first module to register wins and the other recall command fails to register. If UltiMail loads first, `/recall` can act on notifications. Setting `features.recall.enabled` to `false` blocks staff summons but does not release `/recall`.
+
 `/recall Traveler` 会立即把完整用户名为 `Traveler` 的在线玩家传送到你当前的位置和朝向，允许跨世界，你自己不会移动。用户名不区分大小写，但不接受名字前缀。仅玩家可执行，需要独立的 `ultiessentials.recall.other` 权限；拥有 `/back` 或 `/tpahere` 权限不代表可以召回别人。不能召回自己，控制台不可用，无冷却、无预热。需要对方同意时用 `/tpahere`。没有 `ultiessentials.hide.see` 权限时，隐身目标按离线处理，也不会出现在补全中。其他插件取消传送时只提示失败；成功时双方收到通知。被召回者另有 `/back` 权限且该功能开启时，可以返回原位。
 
 `config/essentials.yml` 中的 `features.recall.enabled` 默认 `true`，现在会真正控制召回命令。改为 `false` 后执行 `/ul reload UltiEssentials` 即可禁用；旧文件中已有的 `false` 不会被覆盖。该键在 6.3.0 因命令尚不存在而删除，现在恢复为有效设置，不再报告“已移除”。更换 JAR 仍需重启。

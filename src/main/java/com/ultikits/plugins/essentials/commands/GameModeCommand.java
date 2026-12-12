@@ -43,7 +43,7 @@ public class GameModeCommand extends BaseEssentialsCommand {
             @CmdSender Player sender,
             @CmdParam("mode") String mode,
             @CmdParam("player") String name) {
-        setGameModeOther(sender, mode, Bukkit.getPlayer(name));
+        setGameModeOther(sender, mode, Bukkit.getPlayerExact(name));
     }
 
     public void setGameModeOther(

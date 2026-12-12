@@ -37,7 +37,7 @@ public class HealCommand extends BaseEssentialsCommand {
     public void healOtherByName(
             @CmdSender Player sender,
             @CmdParam("player") String name) {
-        healOther(sender, Bukkit.getPlayer(name));
+        healOther(sender, Bukkit.getPlayerExact(name));
     }
 
     public void healOther(

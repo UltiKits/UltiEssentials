@@ -22,7 +22,7 @@ public class EnderseeCommand extends BaseEssentialsCommand {
 
     @CmdMapping(format = "<player>")
     public void enderseeByName(@CmdSender Player sender, @CmdParam("player") String name) {
-        endersee(sender, Bukkit.getPlayer(name));
+        endersee(sender, Bukkit.getPlayerExact(name));
     }
 
     public void endersee(Player sender, Player target) {

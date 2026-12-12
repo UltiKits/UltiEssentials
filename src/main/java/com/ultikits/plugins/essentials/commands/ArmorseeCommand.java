@@ -34,7 +34,7 @@ public class ArmorseeCommand extends BaseEssentialsCommand {
 
     @CmdMapping(format = "<player>")
     public void armorseeByName(@CmdSender Player sender, @CmdParam("player") String name) {
-        armorsee(sender, Bukkit.getPlayer(name));
+        armorsee(sender, Bukkit.getPlayerExact(name));
     }
 
     public void armorsee(Player sender, Player target) {

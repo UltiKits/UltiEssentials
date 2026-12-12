@@ -115,6 +115,8 @@ when the `@EventHandler` count above was updated; the earlier figure of 57 rows 
 
 ## Teleportation & World Presence
 
+`/tpa`, `/tpahere`, `/heal`, `/feed`, `/fly`, `/gm`, `/invsee`, `/endersee` and `/armorsee` require a full online username. A prefix alone never selects another player.
+
 `SpawnCommand`/`SetSpawnCommand` (class permission `ultiessentials.spawn.teleport` /
 `ultiessentials.spawn.set`), `LobbyCommand`/`SetLobbyCommand` (`ultiessentials.lobby.teleport` /
 `ultiessentials.lobby.set`), `WildCommand` (`ultiessentials.wild`,

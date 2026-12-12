@@ -97,7 +97,7 @@ class TpaResultRoutingTest {
         var absent = new PlayerMock(server, "OfflineTarget");
         assertThat(absent.isOnline()).isFalse();
         try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
-            bukkit.when(() -> Bukkit.getPlayer("OfflineTarget")).thenReturn(absent);
+            bukkit.when(() -> Bukkit.getPlayerExact("OfflineTarget")).thenReturn(absent);
             assertThat(sender.performCommand("tpahere OfflineTarget")).isTrue();
         }
 

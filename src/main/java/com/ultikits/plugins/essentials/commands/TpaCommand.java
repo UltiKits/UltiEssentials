@@ -33,7 +33,7 @@ public class TpaCommand extends BaseEssentialsCommand {
             return;
         }
         
-        Player target = Bukkit.getPlayer(playerName);
+        Player target = Bukkit.getPlayerExact(playerName);
         // A vanished target counts as offline for a sender who may not see vanished players, so the
         // reply does not reveal that they are online (UltiKits/UltiEssentials#56).
         if (target == null || !target.isOnline() || !HideCommand.canSee(sender, target)) {

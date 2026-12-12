@@ -36,7 +36,7 @@ public class FeedCommand extends BaseEssentialsCommand {
     public void feedOtherByName(
             @CmdSender Player sender,
             @CmdParam("player") String name) {
-        feedOther(sender, Bukkit.getPlayer(name));
+        feedOther(sender, Bukkit.getPlayerExact(name));
     }
 
     public void feedOther(

@@ -47,7 +47,7 @@ public class FlyCommand extends BaseEssentialsCommand {
     public void toggleFlyOtherByName(
             @CmdSender Player sender,
             @CmdParam("player") String name) {
-        toggleFlyOther(sender, Bukkit.getPlayer(name));
+        toggleFlyOther(sender, Bukkit.getPlayerExact(name));
     }
 
     public void toggleFlyOther(

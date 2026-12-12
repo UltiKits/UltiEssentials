@@ -23,6 +23,15 @@ class DocumentedNamesTest {
     }
 
     @Test
+    void sharedUuidPrefixCheckIsAJoinVariant() throws Exception {
+        String feature = "ultiessentials.nameprefix.on-join";
+        assertThat(read("FEATURES.md")).contains("| " + feature + " |");
+        String row = read("UAT-CHECKLIST.md").lines()
+                .filter(line -> line.contains(".shared-uuid-prefix |")).findFirst().orElseThrow();
+        assertThat(row).startsWith("| " + feature + ".");
+    }
+
+    @Test
     void teleportDefaultsAndGrants() throws Exception {
         String readme = read("README.md");
         for (String node : new String[]{"ultiessentials.back", "ultiessentials.spawn.teleport",

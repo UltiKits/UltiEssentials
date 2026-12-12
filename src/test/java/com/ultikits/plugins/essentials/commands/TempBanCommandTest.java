@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 @UltiToolsTest(UltiEssentials.class)
 class TempBanCommandTest {
@@ -60,6 +61,7 @@ class TempBanCommandTest {
         framework.getConfig().set("language", "auto");
         framework.getConfig().set("fallback-language", "zh");
         bans.unbanPlayerByName("BadPlayer");
+        server.addPlayer("BadPlayer").disconnect();
         targetId = server.getOfflinePlayer("BadPlayer").getUniqueId();
         sender = player(server, "TestPlayer");
         observer = player(server, "Witness");
@@ -80,7 +82,10 @@ class TempBanCommandTest {
     void nonexistentPlayerIsRejected() {
         int activeCount = bans.getActiveBans().size();
         try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
-            bukkit.when(() -> Bukkit.getOfflinePlayer("Nobody")).thenReturn(mock(OfflinePlayer.class));
+            OfflinePlayer target = mock(OfflinePlayer.class);
+            when(target.getUniqueId()).thenReturn(UUID.randomUUID());
+            when(target.hasPlayedBefore()).thenReturn(false);
+            bukkit.when(() -> Bukkit.getOfflinePlayer("Nobody")).thenReturn(target);
             command.tempbanWithReason(sender, "Nobody", "1d", "reason");
         }
 

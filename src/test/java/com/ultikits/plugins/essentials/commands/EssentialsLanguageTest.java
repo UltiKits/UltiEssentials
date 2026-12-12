@@ -76,6 +76,7 @@ class EssentialsLanguageTest {
 
     @Test
     void banFromConsoleUsesEnglishFallbackAndIncludesItsOperator(ServerMock server) {
+        server.addPlayer("Griefer").disconnect();
         var console = (MessageTarget) server.getConsoleSender();
         drain(console);
 

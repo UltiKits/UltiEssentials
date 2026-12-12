@@ -56,7 +56,7 @@ public class TempBanCommand extends BaseEssentialsCommand {
         @CmdParam("reason") String reason
     ) {
         OfflinePlayer target = Bukkit.getOfflinePlayer(playerName);
-        if (target.getUniqueId() == null && !target.hasPlayedBefore()) {
+        if (!target.isOnline() && !target.hasPlayedBefore()) {
             messages.send(sender, messages.key("essentials.ban.player_not_found"), Arg.string("player", playerName));
             return;
         }

@@ -103,6 +103,7 @@ class BanCommandsTest {
 
     @Test
     void omittedReasonUsesTheDefaultAndAnnouncesIt() throws CommandSyntaxException {
+        server.addPlayer("DefaultTarget").disconnect();
         UUID targetId = server.getOfflinePlayer("DefaultTarget").getUniqueId();
         run("ban DefaultTarget");
 
@@ -113,6 +114,7 @@ class BanCommandsTest {
 
     @Test
     void consoleRecordsTheReasonAndLocalizedOperatorWithoutAUuid() throws CommandSyntaxException {
+        server.addPlayer("ConsoleTarget").disconnect();
         UUID targetId = server.getOfflinePlayer("ConsoleTarget").getUniqueId();
         execute("ban ConsoleTarget griefing", server.getConsoleSender());
 
@@ -121,6 +123,7 @@ class BanCommandsTest {
 
     @Test
     void alreadyBannedDoesNotReplaceTheStoredRecordOrBroadcast() throws CommandSyntaxException {
+        server.addPlayer("BannedTarget").disconnect();
         UUID targetId = seedBan("BannedTarget", "original");
         var original = bans.getActiveBan(targetId);
 

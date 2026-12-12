@@ -46,6 +46,7 @@ class BanBroadcastSwitchTest {
         bans.getActiveBans().forEach(ban -> bans.unbanPlayerByName(ban.getPlayerName()));
         issuer = player(server, "Moderator", Locale.ENGLISH);
         observer = player(server, "Witness", Locale.SIMPLIFIED_CHINESE);
+        server.addPlayer("Griefer").disconnect();
         targetId = server.getOfflinePlayer("Griefer").getUniqueId();
         drain(issuer);
         drain(observer);

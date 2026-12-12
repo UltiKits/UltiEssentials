@@ -37,6 +37,7 @@ class BanCommandBehaviorTest {
     void nonexistentPlayerIsRejected(ServerMock server) {
         PlayerMock sender = issuer(server);
         OfflinePlayer target = mock(OfflinePlayer.class);
+        when(target.getUniqueId()).thenReturn(UUID.randomUUID());
         when(target.hasPlayedBefore()).thenReturn(false);
         int activeCount = bans.getActiveBans().size();
 
@@ -48,11 +49,11 @@ class BanCommandBehaviorTest {
     }
 
     @Test
-    void uuidLessButPreviouslyPlayedNameProceeds(ServerMock server) {
+    void previouslyPlayedOfflinePlayerIsAccepted(ServerMock server) {
         PlayerMock sender = issuer(server);
         UUID targetId = UUID.randomUUID();
         OfflinePlayer target = mock(OfflinePlayer.class);
-        when(target.getUniqueId()).thenReturn(null, targetId);
+        when(target.getUniqueId()).thenReturn(targetId);
         when(target.hasPlayedBefore()).thenReturn(true);
         when(target.getName()).thenReturn("ReturningPlayer");
 
@@ -67,6 +68,7 @@ class BanCommandBehaviorTest {
         UUID targetId = UUID.randomUUID();
         OfflinePlayer target = mock(OfflinePlayer.class);
         when(target.getUniqueId()).thenReturn(targetId);
+        when(target.isOnline()).thenReturn(true);
         when(target.getName()).thenReturn(null);
 
         ban(sender, target, "TypedName");

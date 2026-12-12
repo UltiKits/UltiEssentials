@@ -102,7 +102,12 @@ public class BanService {
         }
         
         long now = System.currentTimeMillis();
-        long expireTime = duration == -1 ? -1 : now + duration;
+        long expireTime;
+        try {
+            expireTime = expirationTime(now, duration);
+        } catch (ArithmeticException overflow) {
+            return BanResult.INVALID_DURATION;
+        }
         
         BanData ban = BanData.builder()
             .uuid(UUID.randomUUID())
@@ -128,6 +133,10 @@ public class BanService {
         return BanResult.SUCCESS;
     }
     
+    static long expirationTime(long now, long duration) {
+        return duration == -1 ? -1 : Math.addExact(now, duration);
+    }
+
     /**
      * Validates a numeric address without hostname resolution and returns the same canonical text
      * used by the login event. Hostnames, ports, CIDR and scope identifiers are not accepted.
@@ -458,28 +467,26 @@ public class BanService {
                 if (number.length() == 0) {
                     return -1;
                 }
-                long value = Long.parseLong(number.toString());
-                number.setLength(0);
-                
-                switch (c) {
-                    case 'd':
-                        total += TimeUnit.DAYS.toMillis(value);
-                        break;
-                    case 'h':
-                        total += TimeUnit.HOURS.toMillis(value);
-                        break;
-                    case 'm':
-                        total += TimeUnit.MINUTES.toMillis(value);
-                        break;
-                    case 's':
-                        total += TimeUnit.SECONDS.toMillis(value);
-                        break;
-                    case 'w':
-                        total += TimeUnit.DAYS.toMillis(value * 7);
-                        break;
-                    default:
-                        return -1;
+                long value;
+                try {
+                    value = Long.parseLong(number.toString());
+                } catch (NumberFormatException overflow) {
+                    return -1;
                 }
+                number.setLength(0);
+
+                long unitMillis = switch (c) {
+                    case 'd' -> TimeUnit.DAYS.toMillis(1);
+                    case 'h' -> TimeUnit.HOURS.toMillis(1);
+                    case 'm' -> TimeUnit.MINUTES.toMillis(1);
+                    case 's' -> TimeUnit.SECONDS.toMillis(1);
+                    case 'w' -> TimeUnit.DAYS.toMillis(7);
+                    default -> 0;
+                };
+                if (unitMillis == 0 || value > (Long.MAX_VALUE - total) / unitMillis) {
+                    return -1;
+                }
+                total += value * unitMillis;
             }
         }
         
@@ -489,7 +496,8 @@ public class BanService {
     public enum BanResult {
         SUCCESS,
         ALREADY_BANNED,
-        DISABLED
+        DISABLED,
+        INVALID_DURATION
     }
 
     /**

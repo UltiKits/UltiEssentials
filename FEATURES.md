@@ -286,6 +286,12 @@ report that distinction rather than a false "not banned anywhere".
 Both `/ban` and `/tempban` look up the supplied name with `Bukkit.getOfflinePlayer`. The player
 must be online or have played on this server. Otherwise only the issuer receives an explanation,
 and the command neither saves nor announces a ban.
+
+After switching from offline mode to online mode, finish player data migration before using
+either command on offline players. When only the old offline UUID save exists, Paper 26.3 can
+rename it with an `.offline-read` suffix during the history check. The command does not write
+a replacement save under the online UUID.
+
 The three name-ban commands use UltiTools-API 7.1.0 completion providers. If there are no
 matching candidates, no suggestions are shown to players or the server console.
 

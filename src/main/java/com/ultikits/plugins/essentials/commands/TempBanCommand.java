@@ -63,8 +63,7 @@ public class TempBanCommand extends BaseEssentialsCommand {
         
         long durationMillis = BanService.parseDuration(duration);
         if (durationMillis <= 0) {
-            messages.send(sender, messages.key("essentials.tempban.invalid_duration"));
-            messages.send(sender, messages.key("essentials.tempban.duration_example"));
+            sendInvalidDuration(sender);
             return;
         }
         
@@ -92,6 +91,9 @@ public class TempBanCommand extends BaseEssentialsCommand {
                         Arg.component("duration", banService.formatDuration(durationMillis, recipient))));
                 announce(sender, broadcast, Text.of(messages.key("essentials.ban.reason"), Arg.text("reason", reasonText)));
                 break;
+            case INVALID_DURATION:
+                sendInvalidDuration(sender);
+                break;
             case ALREADY_BANNED:
                 messages.send(sender, messages.key("essentials.ban.already_banned"));
                 break;
@@ -101,6 +103,11 @@ public class TempBanCommand extends BaseEssentialsCommand {
         }
     }
     
+    private void sendInvalidDuration(CommandSender sender) {
+        messages.send(sender, messages.key("essentials.tempban.invalid_duration"));
+        messages.send(sender, messages.key("essentials.tempban.duration_example"));
+    }
+
     @Override
     protected void handleHelp(CommandSender sender) {
         messages.send(sender, messages.key("essentials.help.tempban.usage"));

@@ -16,6 +16,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
@@ -96,11 +98,13 @@ class TempBanCommandTest {
         assertThat(observer.nextComponentMessage()).isNull();
     }
 
-    @Test
-    void invalidDurationIsRejectedWithBothUsageLines() {
+    @ParameterizedTest
+    @ValueSource(strings = {"not-a-duration", "9223372036854775808s", "9223372036854776s",
+            "2635249153387078803w", "9223372036854775s9223372036854775s2s", "9223372036854775s"})
+    void invalidDurationIsRejectedWithBothUsageLines(String duration) {
         int historySize = bans.getBanHistory(targetId).size();
 
-        assertThat(sender.performCommand("tempban BadPlayer not-a-duration reason")).isTrue();
+        assertThat(sender.performCommand("tempban BadPlayer " + duration + " reason")).isTrue();
 
         var legacy = LegacyComponentSerializer.legacySection();
         var invalidDuration = messages.key("essentials.tempban.invalid_duration");

@@ -296,6 +296,11 @@ either command on offline players. When only the old offline UUID save exists, P
 rename it with an `.offline-read` suffix during the history check. The command does not write
 a replacement save under the online UUID.
 
+When bans are enabled and the valid target has no active ban, both forms of
+`/tempban` reject durations whose millisecond total or expiry timestamp exceeds
+the signed 64-bit range. The issuer sees the invalid-duration message and
+examples, and no ban is stored.
+
 Ban reasons consume the remaining text. Double quotes around a reason are optional.
 The three name-ban commands use UltiTools-API 7.1.0 completion providers. If there are no
 matching candidates, no suggestions are shown to players or the server console.

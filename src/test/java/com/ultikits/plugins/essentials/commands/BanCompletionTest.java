@@ -194,6 +194,25 @@ class BanCompletionTest {
     }
 
     @Test
+    void appliesHomeSuggestions(ServerMock server) throws CommandSyntaxException {
+        PlayerMock viewer = moderator(server, "ultiessentials.home", "ultiessentials.home.nowarmup", "ultiessentials.sethome", "ultiessentials.delhome");
+        var source = source(viewer, server);
+        dispatcher.execute("sethome \"my farm\"", source);
+        Location home = viewer.getLocation();
+        assertThat(viewer.teleport(home.clone().add(8, 0, 0))).isTrue();
+        // The framework filters by the literal prefix, including the opening quote.
+        assertThat(complete(viewer, "home m", server)).doesNotContain("my farm");
+        for (String input : List.of("home ", "delhome \"m")) {
+            var suggestions = dispatcher.getCompletionSuggestions(dispatcher.parse(input, source)).join().getList();
+            String command = suggestions.stream().filter(s -> s.getText().equals("\"my farm\""))
+                    .findFirst().orElseThrow().apply(input);
+            dispatcher.execute(command, source);
+            assertThat(viewer.getLocation()).isEqualTo(home);
+        }
+        assertThat(complete(viewer, "home ", server)).doesNotContain("\"my farm\"");
+    }
+
+    @Test
     void modesAndOwnedHomesCompleteByPrefix(ServerMock server) throws CommandSyntaxException {
         PlayerMock viewer = moderator(server, "ultiessentials.gamemode.self", "ultiessentials.home",
                 "ultiessentials.sethome", "ultiessentials.delhome");

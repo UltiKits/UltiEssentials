@@ -1,5 +1,6 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.HomeData;
 import com.ultikits.plugins.essentials.enums.TeleportResult;
@@ -27,7 +28,17 @@ public class HomeCommand extends BaseEssentialsCommand {
     private EssentialsConfig config;
 
     private List<String> suggestHomes(CommandSender sender) {
-        return sender instanceof Player player ? homeService.homeNames(player.getUniqueId()) : List.of();
+        return homeSuggestions(homeService, sender);
+    }
+
+    static List<String> homeSuggestions(HomeService homes, CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            return List.of();
+        }
+        return homes.homeNames(player.getUniqueId()).stream()
+                .map(name -> name.startsWith("\"") || name.chars().anyMatch(Character::isWhitespace)
+                        ? StringArgumentType.escapeIfRequired(name) : name)
+                .toList();
     }
     
     /**

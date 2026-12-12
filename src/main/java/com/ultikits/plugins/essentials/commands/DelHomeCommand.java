@@ -25,7 +25,7 @@ public class DelHomeCommand extends BaseEssentialsCommand {
     private EssentialsConfig config;
 
     private List<String> suggestHomes(CommandSender sender) {
-        return sender instanceof Player player ? homeService.homeNames(player.getUniqueId()) : List.of();
+        return HomeCommand.homeSuggestions(homeService, sender);
     }
     
     /**

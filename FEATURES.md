@@ -112,7 +112,7 @@ omitted and explicit reasons on each of the three ban mappings.
 
 ## Teleportation & World Presence
 
-`/tpa`, `/tpahere`, `/heal`, `/feed`, `/fly`, `/gm`, `/invsee`, `/endersee` and `/armorsee` require a full online username. A prefix alone never selects another player.
+`/tpa`, `/tpahere`, `/heal`, `/feed`, `/fly`, `/gm`, `/invsee`, `/endersee` and `/armorsee` require a full online username only when specifying a target. Use `/heal`, `/feed`, `/fly` or `/gm <mode>` without a player name to act on yourself.
 Their player arguments complete online names visible under both Bukkit and module rules when the sender has permission. `/gm` also completes mode names and aliases. `/home` and `/delhome` complete the sender’s own saved names. To complete a name containing spaces, press Tab before typing the name or start with a double quote. The suggestion includes the quotes.
 
 `SpawnCommand`/`SetSpawnCommand` (class permission `ultiessentials.spawn.teleport` /

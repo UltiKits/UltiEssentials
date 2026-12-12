@@ -373,7 +373,7 @@ essentials.config.essentials.features.tpa.cooldown: "发送请求冷却时间(�
 essentials.config.essentials.features.tpa.allow-cross-world: "允许跨世界传送"
 essentials.config.essentials.features.warp.enabled: "启用 /warp 地标系统"
 essentials.config.essentials.features.warp.teleport-warmup: "地标传送预热时间(秒)"
-essentials.config.essentials.features.ban.enabled: "启用封禁系统"
+essentials.config.essentials.features.ban.enabled: "允许创建新封禁，并在登录时执行封禁检查。关闭后仍可使用 /banlist、/unban 和 /unbanip。"
 essentials.config.essentials.features.ban.broadcast-ban: "广播封禁消息"
 essentials.config.essentials.features.ban.broadcast-unban: "广播解禁消息"
 essentials.config.essentials.features.scoreboard.enabled: "启用计分板功能"

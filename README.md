@@ -66,11 +66,15 @@ UltiEssentials 是基于 UltiTools-API 框架开发的服务器基础功能插�
 
 Both commands accept players and console. Use numeric addresses only, without hostnames, ports, CIDR, brackets or scope suffixes. IPv6 spellings are normalized; `/banlist` displays an IP-only record with its address in the name column. Because that record stores the address as its name, `/unban <address>` typed exactly as `/banlist` shows it also lifts the IP-only ban and reports it as a player unban; use `/unbanip`, which accepts any equivalent spelling and also reports a remaining vanilla IP ban. `/banip` does not create a player UUID ban. Shared addresses affect everyone using them (including a proxy's address); use the address the server actually sees and prefer `/ban` when only one account should be blocked. No IP-address tab completion is provided.
 
-`features.ban.enabled` gates new IP bans and login enforcement; `/unbanip` still works while disabled. The existing `features.ban.broadcast-ban` and `features.ban.broadcast-unban` switches govern the announcements (which contain the IP address); the issuer always receives confirmation. Set them to `false` if addresses must not be shown to other players. `/unbanip` deactivates every matching record, including a legacy record that also carries a player UUID; independent player bans without that address remain. It reports a surviving module record as failure, not as success or not-banned.
+When `features.ban.enabled` is off, UltiEssentials stops creating new player and IP bans and stops enforcing its bans at login. Staff can still list existing bans with `/banlist` and lift them with `/unban` or `/unbanip`.
+
+The existing `features.ban.broadcast-ban` and `features.ban.broadcast-unban` switches govern the announcements (which contain the IP address); the issuer always receives confirmation. Set them to `false` if addresses must not be shown to other players. `/unbanip` deactivates every matching record, including a legacy record that also carries a player UUID; independent player bans without that address remain. It reports a surviving module record as failure, not as success or not-banned.
 
 These commands never change the separate vanilla IP ban list. A remaining vanilla IP ban is reported explicitly; lift it separately with `minecraft:pardon-ip`. Vanilla `/ban-ip` and `/pardon-ip` are not replaced. Successful lifting means this module has no active IP ban for the address, not that all other player/login restrictions are gone.
 
 新增 `/banip <IP> [原因]` 与 `/unbanip <IP>`，玩家和控制台均可使用。只接受数值 IPv4/IPv6 地址；封禁共享地址会影响该地址的全部玩家。命令仅管理本模块记录，不改动原版 IP 名单。IP 封禁记录以地址作为名称保存，因此按 `/banlist` 显示的写法执行 `/unban <地址>` 也会解除该 IP 封禁，并按玩家解封报告；建议使用 `/unbanip`，它接受等价的地址写法，并会提示仍存在的原版 IP 封禁。解封会确认全部匹配记录已停用；独立玩家封禁仍可能生效。广播包含 IP，可通过现有广播开关关闭；执行者仍会收到结果。
+
+关闭 `features.ban.enabled` 后，UltiEssentials 不再创建新的玩家或 IP 封禁，也不再在登录时执行本模块的封禁。管理员仍可用 `/banlist` 查看现有封禁，并用 `/unban` 或 `/unbanip` 解除封禁。
 
 ### Staff recall / 管理员召回
 

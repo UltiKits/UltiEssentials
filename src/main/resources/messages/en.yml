@@ -373,7 +373,7 @@ essentials.config.essentials.features.tpa.cooldown: "Cooldown between sent reque
 essentials.config.essentials.features.tpa.allow-cross-world: "Allow teleporting across worlds"
 essentials.config.essentials.features.warp.enabled: "Enable the /warp system"
 essentials.config.essentials.features.warp.teleport-warmup: "Warp teleport warmup (seconds)"
-essentials.config.essentials.features.ban.enabled: "Enable the ban system"
+essentials.config.essentials.features.ban.enabled: "Allow new bans and enforce bans at login. When disabled, /banlist, /unban and /unbanip remain available."
 essentials.config.essentials.features.ban.broadcast-ban: "Broadcast ban messages"
 essentials.config.essentials.features.ban.broadcast-unban: "Broadcast unban messages"
 essentials.config.essentials.features.scoreboard.enabled: "Enable the scoreboard"

@@ -32,6 +32,9 @@ class DocumentedNamesTest {
             String guidance = read(file).lines().filter(line -> line.contains("`/mail recall`")).findFirst().orElseThrow();
             assertThat(guidance).as(file).contains("without registering `/recall`", "`/inbox recall`", "`/callback`");
         }
+        String check = read("UAT-CHECKLIST.md").lines()
+                .filter(line -> line.startsWith("| ultiessentials.recall.summon.ultimail |")).findFirst().orElseThrow();
+        assertThat(check).contains("loadAfter: [UltiMail]", "startup log", "blocked");
     }
 
     @Test

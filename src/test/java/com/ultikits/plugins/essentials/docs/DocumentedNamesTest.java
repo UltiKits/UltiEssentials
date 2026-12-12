@@ -27,6 +27,8 @@ class DocumentedNamesTest {
     void staffRecallOwnershipIsDocumented() throws Exception {
         String recall = read("README.md").split("### Staff recall", 2)[1].split("\n##", 2)[0];
         assertThat(recall).contains("UltiEssentials 3.0.0", "UltiMail 3.0.0", "UltiTools-API 7.1.0",
+                "The first module to register wins and the other recall command fails to register",
+                "If UltiMail loads first, `/recall` can act on notifications",
                 "`/mail recall`", "`features.recall.enabled`", "does not release `/recall`");
         for (String file : new String[]{"README.md", "FEATURES.md", "UAT-CHECKLIST.md"}) {
             String guidance = read(file).lines().filter(line -> line.contains("`/mail recall`")).findFirst().orElseThrow();

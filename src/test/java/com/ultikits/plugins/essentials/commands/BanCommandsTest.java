@@ -85,16 +85,11 @@ class BanCommandsTest {
         List.copyOf(server.getOnlinePlayers()).stream().map(PlayerMock.class::cast).forEach(PlayerMock::disconnect);
     }
 
-    @Test
-    void doubleQuotesMakeTheMultiwordReasonASingleArgument() throws CommandSyntaxException {
+    @ParameterizedTest
+    @ValueSource(strings = {"griefing twice", "\"griefing twice\""})
+    void acceptsQuotedAndUnquotedReasons(String reason) throws CommandSyntaxException {
         PlayerMock target = server.addPlayer("QuotedTarget");
-        run("ban QuotedTarget griefing twice");
-        assertThat(bans.getBanHistory(target.getUniqueId())).isEmpty();
-        assertThat(target.isOnline()).isTrue();
-        drain(issuer);
-        drain(witness);
-
-        run("ban QuotedTarget \"griefing twice\"");
+        run("eban QuotedTarget " + reason);
 
         assertStoredBan(target.getUniqueId(), "griefing twice", issuer.getUniqueId().toString(), issuer.getName());
         assertThat(target.isOnline()).isFalse();

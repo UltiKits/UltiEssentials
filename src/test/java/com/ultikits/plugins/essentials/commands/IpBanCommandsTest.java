@@ -98,7 +98,7 @@ class IpBanCommandsTest {
         assertThat(type.getAnnotation(CmdTarget.class).value()).isEqualTo(CmdTarget.CmdTargetType.BOTH);
         assertThat(Arrays.stream(type.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(CmdMapping.class))
-                .map(method -> method.getAnnotation(CmdMapping.class).format())).contains("<ip>");
+                .map(method -> method.getAnnotation(CmdMapping.class).format())).contains(type == BanIpCommand.class ? "<ip> <reason...>" : "<ip>");
 
         assertThat(issuer.performCommand(label + " help")).isTrue();
         reply(issuer, "essentials.help." + label + ".usage");
@@ -117,6 +117,13 @@ class IpBanCommandsTest {
         reply(issuer, "essentials.ipban.invalid");
         assertThat(issuer.nextComponentMessage()).isNull();
         assertThat(observer.nextComponentMessage()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"griefing spawn", "\"griefing spawn\""})
+    void acceptsQuotedAndUnquotedReasons(String reason) {
+        consoleCommand("banip 2001:db8::1 " + reason);
+        assertThat(bans.creation).isEqualTo(new Creation(IPV6, "griefing spawn", null, "Console"));
     }
 
     @ParameterizedTest

@@ -237,13 +237,24 @@ UltiEssentials 不提供自动回复，也不读取 `config/autoreply.yml`。关
 ### 传送权限
 | 权限 | 描述 | 默认 |
 |------|------|------|
-| `ultiessentials.back` | 使用 /back 命令 | 玩家 |
+| `ultiessentials.back` | 使用 /back 命令 | OP |
 | `ultiessentials.recall.other` | Staff recall of another online player / 召回其他在线玩家 | Grant explicitly through your permissions plugin / 通过权限插件单独授予 |
-| `ultiessentials.spawn.teleport` | 传送到出生点 | 玩家 |
+| `ultiessentials.spawn.teleport` | 传送到出生点 | OP |
 | `ultiessentials.spawn.set` | 设置出生点 | OP |
-| `ultiessentials.lobby.teleport` | 传送到主城 | 玩家 |
+| `ultiessentials.lobby.teleport` | 传送到主城 | OP |
 | `ultiessentials.lobby.set` | 设置主城 | OP |
-| `ultiessentials.wild` | 使用随机传送 | 玩家 |
+| `ultiessentials.wild` | 使用随机传送 | OP |
+
+Players can use `/back`, `/spawn`, `/lobby` (`/hub`) and `/wild` (`/rtp`) with the corresponding grants. Paper defaults these permissions to OP. Enabling a feature does not grant its permission.
+
+With LuckPerms, run only the commands for the teleports you want to allow for everyone in the default group from the server console.
+
+```text
+lp group default permission set ultiessentials.back true
+lp group default permission set ultiessentials.spawn.teleport true
+lp group default permission set ultiessentials.lobby.teleport true
+lp group default permission set ultiessentials.wild true
+```
 
 ### 玩家状态权限
 | 权限 | 描述 | 默认 |

@@ -23,6 +23,27 @@ class DocumentedNamesTest {
     }
 
     @Test
+    void sharedUuidPrefixCheckIsAJoinVariant() throws Exception {
+        String feature = "ultiessentials.nameprefix.on-join";
+        assertThat(read("FEATURES.md")).contains("| " + feature + " |");
+        String row = read("UAT-CHECKLIST.md").lines()
+                .filter(line -> line.contains(".shared-uuid-prefix |")).findFirst().orElseThrow();
+        assertThat(row).startsWith("| " + feature + ".");
+    }
+
+    @Test
+    void teleportDefaultsAndGrants() throws Exception {
+        String readme = read("README.md");
+        for (String node : new String[]{"ultiessentials.back", "ultiessentials.spawn.teleport",
+                "ultiessentials.lobby.teleport", "ultiessentials.wild"}) {
+            String row = readme.lines().filter(line -> line.startsWith("| `" + node + "` |"))
+                    .findFirst().orElseThrow();
+            assertThat(row).endsWith("| OP |");
+            assertThat(readme).contains("lp group default permission set " + node + " true");
+        }
+    }
+
+    @Test
     @DisplayName("The scheduled command list is named by its full key, features.scheduled-commands.commands (#42)")
     void scheduledCommandListIsNamedByItsFullKey() throws Exception {
         Pattern bare = Pattern.compile("(?<![.\\w])`scheduled-commands\\.commands`");

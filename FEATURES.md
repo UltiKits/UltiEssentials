@@ -411,8 +411,10 @@ left in. Players get their prefix back about a second after rejoining, from the 
 deliberate carry-over, not an oversight: the method is shared with `/ul reload`, where the team is
 needed again moments later, and a re-installed module finds and reuses the existing team rather than
 registering a new one. The cost is that after an uninstall the server keeps one registered, empty
-`up_<first 8 characters of the player UUID>` team per player who was online while the module ran,
-until someone runs the vanilla `team remove` on it. The changelog says so in both languages.
+`up_<full player UUID>` team per player who was online while the module ran,
+until someone runs the vanilla `team remove` on it. On upgrade, Bukkit moves each
+returning player out of their old short-ID team on the first update. The old team stays registered
+with any remaining entries because its name alone cannot establish ownership.
 `ConfigManager#reloadConfigs` re-initialises, in place, the same `EssentialsConfig` instance the
 container injected into `SpeedCommand`, which reads `features.speed.max-speed` at call time — the
 observable the first row below uses. The second row turns name prefixes on through a reload, the

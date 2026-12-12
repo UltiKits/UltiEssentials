@@ -2,6 +2,7 @@ package com.ultikits.plugins.essentials.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.ultikits.plugins.essentials.utils.CancelTeleports;
 import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.WarpData;
@@ -295,5 +296,16 @@ class WarpCommandsTest {
 
     private void expect(String key, Arg... args) {
         new MessageAssertions(messages).assertMessage(player, messages.key(key), args);
+    }
+
+    @Test
+    void rejectedWarpReportsFailure() {
+        run("setwarp Depot");
+        expect("essentials.warp.created", Arg.string("warp", "Depot"));
+        assertThat(player.teleport(destination)).isTrue();
+        try (var ignored = new CancelTeleports()) {
+            run("warp depot");
+        }
+        expect("essentials.teleport.failed");
     }
 }

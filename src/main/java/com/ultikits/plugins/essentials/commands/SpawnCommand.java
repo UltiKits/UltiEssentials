@@ -36,7 +36,10 @@ public class SpawnCommand extends BaseEssentialsCommand {
             return;
         }
 
-        OwnTeleports.teleport(player, spawn);
+        if (!OwnTeleports.teleport(player, spawn)) {
+            messages.send(player, messages.key("essentials.teleport.failed"));
+            return;
+        }
         messages.send(player, messages.key("essentials.spawn.success"));
     }
 

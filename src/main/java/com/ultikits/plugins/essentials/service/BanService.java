@@ -464,7 +464,7 @@ public class BanService {
             }
         }
         
-        return total > 0 ? total : -1;
+        return number.isEmpty() && total > 0 ? total : -1;
     }
     
     public enum BanResult {

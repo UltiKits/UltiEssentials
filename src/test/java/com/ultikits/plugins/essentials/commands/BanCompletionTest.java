@@ -117,6 +117,21 @@ class BanCompletionTest {
     }
 
     @Test
+    void unbanOmitsIpOnlyBansButKeepsPlayersWithAddresses(ServerMock server) {
+        assertThat(bans.banIp("192.0.2.1", "test", null, "Console")).isEqualTo(BanService.IpBanResult.SUCCESS);
+        assertThat(bans.banIp("2001:db8::1", "test", null, "Console")).isEqualTo(BanService.IpBanResult.SUCCESS);
+        assertThat(bans.banPlayer(UUID.randomUUID(), "AlexBanned", "test", null, "Console", -1, "192.0.2.2"))
+                .isEqualTo(BanService.BanResult.SUCCESS);
+
+        for (CommandSender sender : List.of(server.getConsoleSender(), rcon("ultiessentials.unban"),
+                moderator(server, "ultiessentials.unban"))) {
+            assertThat(complete(sender, "unban ", server)).doesNotContain("192.0.2.1", "2001:db8:0:0:0:0:0:1")
+                    .contains("AlexBanned");
+            assertThat(complete(sender, "unban 192", server)).isEmpty();
+        }
+    }
+
+    @Test
     void playerUnbanCompletionUsesDeduplicatedActiveBanNames(ServerMock server) {
         PlayerMock viewer = moderator(server, "ultiessentials.unban");
         ban("AlexBanned");

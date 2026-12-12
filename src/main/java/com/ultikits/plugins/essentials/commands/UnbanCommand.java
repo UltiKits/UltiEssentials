@@ -83,6 +83,7 @@ public class UnbanCommand extends BaseEssentialsCommand {
     
     private List<String> suggestBannedPlayers(CommandSender sender) {
         return banService.getActiveBans().stream()
+            .filter(ban -> ban.getPlayerUuid() != null)
             .map(BanData::getPlayerName)
             .distinct()
             .collect(Collectors.toList());

@@ -196,6 +196,10 @@ UltiKits/UltiEssentials#30 nothing called that method, so such a request stayed 
 timeout task fired, up to `tpa.timeout` seconds later, and its target refused every other request as
 busy in the meantime. Nobody is messaged when a request is cleared this way.
 
+With `features.tpa.allow-cross-world` off, both `/tpa` and `/tpahere` require the players to be in
+the same world at send time and again at acceptance. If their worlds differ at acceptance,
+the accepter sees `essentials.tpa.cross_world` and can retry before the original timeout.
+
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
 | ultiessentials.tpa.send | Send a request asking to teleport TO the named online target; refuses on self-target, cross-world (unless `tpa.allow-cross-world`), the sender's own cooldown, or the target already holding a pending request from anyone. A vanished target counts as offline (`essentials.tpa.player_offline`) for a sender without `ultiessentials.hide.see` (UltiKits/UltiEssentials#56) | command | `/tpa <player>` | ultiessentials.tpa | player | player | brief | TpaCommand#sendTpa |

@@ -102,6 +102,34 @@ class TpaCommandsTest {
         assertThat(target.nextComponentMessage()).isNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void acceptanceRechecksBothWorlds(boolean here, ServerMock server) {
+        config.setTpaAllowCrossWorld(false);
+        var sent = here ? requests.sendTpaHereRequest(sender, target) : requests.sendTpaRequest(sender, target);
+        assertThat(sent).isEqualTo(TpaService.TpaResult.SENT);
+        var pending = requests.getRequest(target.getUniqueId());
+        PlayerMock destination = here ? sender : target;
+        Location original = destination.getLocation();
+        var remote = server.addSimpleWorld("remote_" + server.getWorlds().size());
+        destination.setLocation(new Location(remote, 100, 64, 100));
+        Location senderBefore = sender.getLocation();
+        Location targetBefore = target.getLocation();
+
+        run(target, "tpaccept");
+
+        assertThat(sender.getLocation()).isEqualTo(senderBefore);
+        assertThat(target.getLocation()).isEqualTo(targetBefore);
+        expect(target, "essentials.tpa.cross_world");
+        assertThat(requests.getRequest(target.getUniqueId())).isSameAs(pending);
+
+        destination.setLocation(original);
+        run(target, "tpaccept");
+        assertThat(sender.getLocation()).isEqualTo(original);
+        assertThat(target.getLocation()).isEqualTo(original);
+        assertThat(requests.getRequest(target.getUniqueId())).isNull();
+    }
+
     @Test
     void denyClearsTheRequestAndNotifiesBothPlayersWithoutMovingThem() {
         Location origin = sender.getLocation();

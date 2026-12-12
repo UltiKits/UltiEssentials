@@ -53,6 +53,9 @@ public class TpAcceptCommand extends BaseEssentialsCommand {
             case SENDER_OFFLINE:
                 messages.send(player, messages.key("essentials.tpa.sender_offline"));
                 break;
+            case CROSS_WORLD_DISABLED:
+                messages.send(player, messages.key("essentials.tpa.cross_world"));
+                break;
             case NO_REQUEST:
                 messages.send(player, messages.key("essentials.tpa.no_pending"));
                 break;

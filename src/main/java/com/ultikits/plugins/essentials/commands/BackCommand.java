@@ -53,7 +53,10 @@ public class BackCommand extends BaseEssentialsCommand implements Listener {
 
         // /back is one of this module's own teleports: the next /back returns to where this one
         // started, as before (UltiKits/UltiEssentials#39).
-        OwnTeleports.teleport(player, lastLocation);
+        if (!OwnTeleports.teleport(player, lastLocation)) {
+            messages.send(player, messages.key("essentials.teleport.failed"));
+            return;
+        }
         messages.send(player, messages.key("essentials.back.success"));
     }
 

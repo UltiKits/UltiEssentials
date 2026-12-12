@@ -35,6 +35,9 @@ public class WarpCommand extends BaseEssentialsCommand {
         TeleportResult result = warpService.teleportToWarp(player, name);
         
         switch (result) {
+            case CANCELLED:
+                messages.send(player, messages.key("essentials.teleport.failed"));
+                break;
             case SUCCESS:
                 messages.send(player, messages.key("essentials.warp.teleported"), Arg.string("warp", name));
                 break;

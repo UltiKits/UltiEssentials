@@ -422,6 +422,6 @@ class TpaServiceTest {
         assertThat(TpaType.values()).containsExactly(TpaType.TPA, TpaType.TPA_HERE);
         assertThat(TpaResult.values()).containsExactly(TpaResult.SENT, TpaResult.ACCEPTED, TpaResult.DENIED,
                 TpaResult.NO_REQUEST, TpaResult.SELF_REQUEST, TpaResult.TARGET_BUSY, TpaResult.SENDER_OFFLINE,
-                TpaResult.ON_COOLDOWN, TpaResult.CROSS_WORLD_DISABLED, TpaResult.DISABLED);
+                TpaResult.ON_COOLDOWN, TpaResult.CROSS_WORLD_DISABLED, TpaResult.DISABLED, TpaResult.TELEPORT_FAILED);
     }
 }

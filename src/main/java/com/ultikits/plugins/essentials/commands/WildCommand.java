@@ -121,7 +121,10 @@ public class WildCommand extends BaseEssentialsCommand {
                     Location target = new Location(world, x + 0.5, y + 1, z + 0.5);
                     // The border may have moved while the chunk was loading.
                     if (world.getWorldBorder().isInside(target) && isSafeLocation(target)) {
-                        OwnTeleports.teleport(player, target);
+                        if (!OwnTeleports.teleport(player, target)) {
+                            messages.send(player, messages.key("essentials.teleport.failed"));
+                            return;
+                        }
                         // Report where the player lands -- the destination's own block position,
                         // feet included -- not the ground block below it (UltiKits/UltiEssentials#33).
                         messages.send(player, messages.key("essentials.wild.success"), Arg.number("x", target.getBlockX()), Arg.number("y", target.getBlockY()), Arg.number("z", target.getBlockZ()));

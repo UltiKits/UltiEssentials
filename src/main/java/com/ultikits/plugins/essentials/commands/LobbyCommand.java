@@ -36,7 +36,10 @@ public class LobbyCommand extends BaseEssentialsCommand {
             return;
         }
 
-        OwnTeleports.teleport(player, lobby);
+        if (!OwnTeleports.teleport(player, lobby)) {
+            messages.send(player, messages.key("essentials.teleport.failed"));
+            return;
+        }
         messages.send(player, messages.key("essentials.lobby.success"));
     }
 

@@ -127,6 +127,10 @@ config-bound `@CmdCD` (UltiKits/UltiTools-Reborn#531); the module declares `api-
 an event listener). `RespawnListener` and `JoinQuitListener` back the automatic spawn-teleport
 behaviours.
 
+If Bukkit rejects a teleport, `/spawn`, `/lobby`, `/back`, `/wild`, `/home` and `/warp` report failure.
+A rejected move ends any warmup and invokes only the cancellation callback. A rejected `/wild`
+move ends the search.
+
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
 | ultiessentials.spawn.teleport | Teleport the sender to the configured spawn location, refusing if the spawn world is unset or unloaded | command | `/spawn` | ultiessentials.spawn.teleport | player | player | brief | SpawnCommand#teleportToSpawn |
@@ -200,7 +204,7 @@ busy in the meantime. Nobody is messaged when a request is cleared this way.
 |---|---|---|---|---|---|---|---|---|
 | ultiessentials.tpa.send | Send a request asking to teleport TO the named online target; refuses on self-target, cross-world (unless `tpa.allow-cross-world`), the sender's own cooldown, or the target already holding a pending request from anyone. A vanished target counts as offline (`essentials.tpa.player_offline`) for a sender without `ultiessentials.hide.see` (UltiKits/UltiEssentials#56) | command | `/tpa <player>` | ultiessentials.tpa | player | player | brief | TpaCommand#sendTpa |
 | ultiessentials.tpa.send-here | Send a request asking the named online target to teleport TO the sender; same refusal conditions as `ultiessentials.tpa.send`, including a vanished target counting as offline for a sender without `ultiessentials.hide.see` (UltiKits/UltiEssentials#56) | command | `/tpahere <player>` (alias `/tphere`) | ultiessentials.tpahere | player | player | brief | TpaHereCommand#sendTpaHere |
-| ultiessentials.tpa.accept | Accept the sender's own pending incoming request, teleporting the original requester (for `/tpa`) or the accepter (for `/tpahere`) accordingly, then clearing the request | command | `/tpaccept` (aliases `/tpyes`, `/tpok`) | ultiessentials.tpaccept | player | player | brief | TpAcceptCommand#acceptTpa |
+| ultiessentials.tpa.accept | Accept the sender's own pending incoming request, teleporting the original requester (for `/tpa`) or the accepter (for `/tpahere`) accordingly. Clear the request on success. If Bukkit rejects the move, notify both players and keep the request until its original timeout | command | `/tpaccept` (aliases `/tpyes`, `/tpok`) | ultiessentials.tpaccept | player | player | brief | TpAcceptCommand#acceptTpa |
 | ultiessentials.tpa.deny | Deny the sender's own pending incoming request and notify the original requester if still online | command | `/tpdeny` (aliases `/tpno`, `/tpcancel`) | ultiessentials.tpdeny | player | player | brief | TpDenyCommand#denyTpa |
 | ultiessentials.tpa.clear-on-quit | When a player quits, clear every pending request they sent or received and cancel its timeout task, so its target can take a new request at once; the player who stays online is not messaged (a later `/tpaccept` or `/tpdeny` reports no pending request). Before UltiKits/UltiEssentials#30 such a request stayed pending until `tpa.timeout` ran out | event | quit the server while holding, as sender or target, a pending `/tpa` or `/tpahere` request | n/a | n/a | player | brief | PlayerQuitListener#onPlayerQuit, TpaService#onPlayerQuit |
 

@@ -1,5 +1,6 @@
 package com.ultikits.plugins.essentials;
 
+import com.ultikits.plugins.essentials.utils.CancelTeleports;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -362,5 +363,17 @@ class WildCommandExecutionTest {
             super.getBlockAt(blockX, floor + 2, blockZ).setType(unsafe.head());
             return floor;
         }
+    }
+
+    @Test
+    void rejectedWildReportsFailureWithoutRetrying() throws Exception {
+        PlayerMock player = player("Rejected");
+        start(player);
+        try (var ignored = new CancelTeleports()) {
+            completeOffThread(0);
+            time.advanceTicks(1);
+        }
+        assertThat(world.loads).hasSize(1);
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.teleport.failed"));
     }
 }

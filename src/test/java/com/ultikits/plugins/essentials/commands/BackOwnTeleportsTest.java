@@ -1,5 +1,6 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.utils.CancelTeleports;
 import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.config.SpawnConfig;
@@ -211,5 +212,15 @@ class BackOwnTeleportsTest {
     private void drain() {
         while (player.nextComponentMessage() != null) {
         }
+    }
+
+    @Test
+    void rejectedBackReportsFailure() {
+        run("spawn");
+        drain();
+        try (var ignored = new CancelTeleports()) {
+            run("back");
+        }
+        assertReply("essentials.teleport.failed");
     }
 }

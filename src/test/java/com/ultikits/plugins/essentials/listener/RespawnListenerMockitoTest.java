@@ -41,6 +41,19 @@ class RespawnListenerMockitoTest {
         EssentialsTestHelper.setField(listener, "spawnConfig", spawnConfig);
     }
 
+    @Test
+    void freshInstallKeepsServerDestination() {
+        World world = EssentialsTestHelper.createMockWorld("world");
+        when(EssentialsTestHelper.getMockServer().getWorld("world")).thenReturn(world);
+        Player player = EssentialsTestHelper.createMockPlayer("NewPlayer", UUID.randomUUID());
+        Location bed = new Location(world, 180, 70, 21);
+        PlayerRespawnEvent event = new PlayerRespawnEvent(player, bed, true);
+
+        listener.onPlayerRespawn(event);
+
+        assertThat(event.getRespawnLocation()).isEqualTo(bed);
+    }
+
     @AfterEach
     void tearDown() throws Exception {
         EssentialsTestHelper.tearDown();

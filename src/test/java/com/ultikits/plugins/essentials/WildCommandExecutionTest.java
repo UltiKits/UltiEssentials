@@ -1,5 +1,6 @@
 package com.ultikits.plugins.essentials;
 
+import com.ultikits.plugins.essentials.utils.CancelTeleports;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -72,6 +73,58 @@ class WildCommandExecutionTest {
         config.setWildMinRange(100);
         config.setWildMaxRange(200);
         players.stream().filter(PlayerMock::isOnline).forEach(PlayerMock::disconnect);
+    }
+
+    @Test
+    void rejectsOutsideCandidatesBeforeLoadingChunks() {
+        PlayerMock player = player("Border");
+        world.getWorldBorder().setSize(20);
+
+        start(player);
+
+        assertThat(world.loads).isEmpty();
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsBlockCentersBeyondAFractionalBorder(boolean shrinkDuringLoad) throws Exception {
+        PlayerMock player = player("Fractional");
+        // Force the same candidate block (100, 0) for every angle and retry.
+        config.setWildMinRange(0);
+        config.setWildMaxRange(1);
+        Location origin = new Location(world, 100.125, 64, 0.5);
+        player.setLocation(origin);
+        var border = world.getWorldBorder();
+        border.setCenter(0, 0);
+        border.setSize(shrinkDuringLoad ? 6000 : 200.5);
+
+        start(player);
+        if (shrinkDuringLoad) {
+            assertThat(world.loads).hasSize(1);
+            border.setSize(200.5);
+            completeOffThread(0);
+            time.advanceTicks(1);
+        }
+
+        // The east edge at 100.25 includes block X=100 but excludes X=100.5.
+        assertThat(world.loads).hasSize(shrinkDuringLoad ? 1 : 0);
+        assertThat(player.getLocation()).isEqualTo(origin);
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
+    }
+
+    @Test
+    void rechecksTheBorderAfterLoadingTheChunk() throws Exception {
+        PlayerMock player = player("Shrinking");
+        Location origin = player.getLocation();
+        start(player);
+        world.getWorldBorder().setSize(20);
+        completeOffThread(0);
+        time.advanceTicks(1);
+
+        assertThat(player.getLocation()).isEqualTo(origin);
+        assertThat(world.loads).hasSize(1);
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
     }
 
     @Test
@@ -337,5 +390,17 @@ class WildCommandExecutionTest {
             super.getBlockAt(blockX, floor + 2, blockZ).setType(unsafe.head());
             return floor;
         }
+    }
+
+    @Test
+    void rejectedWildReportsFailureWithoutRetrying() throws Exception {
+        PlayerMock player = player("Rejected");
+        start(player);
+        try (var ignored = new CancelTeleports()) {
+            completeOffThread(0);
+            time.advanceTicks(1);
+        }
+        assertThat(world.loads).hasSize(1);
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.teleport.failed"));
     }
 }

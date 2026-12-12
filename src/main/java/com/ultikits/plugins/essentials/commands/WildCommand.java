@@ -9,6 +9,7 @@ import com.ultikits.ultitools.scheduling.Scheduler;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.WorldBorder;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -103,6 +104,10 @@ public class WildCommand extends BaseEssentialsCommand {
         double angle = RANDOM.nextDouble() * 2 * Math.PI;
         int x = (int) (originX + range * Math.cos(angle));
         int z = (int) (originZ + range * Math.sin(angle));
+        if (!insideBorder(world.getWorldBorder(), new Location(world, x + 0.5, 0, z + 0.5))) {
+            tryLocation(player, world, originX, originZ, minRange, maxRange, attempt + 1, generation);
+            return;
+        }
 
         world.getChunkAtAsync(x >> 4, z >> 4).whenComplete((chunk, loadFailure) -> {
             if (generation != GENERATION.get()) {
@@ -115,8 +120,12 @@ public class WildCommand extends BaseEssentialsCommand {
                 if (loadFailure == null) {
                     int y = world.getHighestBlockYAt(x, z);
                     Location target = new Location(world, x + 0.5, y + 1, z + 0.5);
-                    if (isSafeLocation(target)) {
-                        OwnTeleports.teleport(player, target);
+                    // The border may have moved while the chunk was loading.
+                    if (insideBorder(world.getWorldBorder(), target) && isSafeLocation(target)) {
+                        if (!OwnTeleports.teleport(player, target)) {
+                            messages.send(player, messages.key("essentials.teleport.failed"));
+                            return;
+                        }
                         // Report where the player lands -- the destination's own block position,
                         // feet included -- not the ground block below it (UltiKits/UltiEssentials#33).
                         messages.send(player, messages.key("essentials.wild.success"), Arg.number("x", target.getBlockX()), Arg.number("y", target.getBlockY()), Arg.number("z", target.getBlockZ()));
@@ -126,6 +135,15 @@ public class WildCommand extends BaseEssentialsCommand {
                 tryLocation(player, world, originX, originZ, minRange, maxRange, attempt + 1, generation);
             });
         });
+    }
+
+    private static boolean insideBorder(WorldBorder border, Location target) {
+        // Paper checks block coordinates, so also check the precise landing point.
+        Location center = border.getCenter();
+        double halfSize = border.getSize() / 2;
+        return border.isInside(target)
+                && Math.abs(target.getX() - center.getX()) < halfSize
+                && Math.abs(target.getZ() - center.getZ()) < halfSize;
     }
 
     /**

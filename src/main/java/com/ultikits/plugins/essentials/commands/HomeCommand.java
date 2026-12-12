@@ -67,6 +67,9 @@ public class HomeCommand extends BaseEssentialsCommand {
     
     private void handleTeleportResult(Player player, TeleportResult result) {
         switch (result) {
+            case CANCELLED:
+                messages.send(player, messages.key("essentials.teleport.failed"));
+                break;
             case SUCCESS:
                 messages.send(player, messages.key("essentials.teleport.success"));
                 break;

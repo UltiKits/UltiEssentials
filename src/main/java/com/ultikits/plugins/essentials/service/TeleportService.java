@@ -85,7 +85,12 @@ public class TeleportService {
 
         // Instant teleport if no warmup
         if (warmupSeconds <= 0) {
-            OwnTeleports.teleport(player, target);
+            if (!OwnTeleports.teleport(player, target)) {
+                if (onCancel != null) {
+                    onCancel.accept(player);
+                }
+                return TeleportResult.CANCELLED;
+            }
             if (onSuccess != null) {
                 onSuccess.accept(player);
             }
@@ -133,10 +138,17 @@ public class TeleportService {
 
             // Teleport when countdown reaches 0
             if (countdown.get() <= 0) {
-                OwnTeleports.teleport(player, target);
-                messages.send(player, messages.key("essentials.teleport.success_warmup"));
+                boolean moved = OwnTeleports.teleport(player, target);
                 cleanupTeleport(uuid);
                 handle.cancel();
+                if (!moved) {
+                    messages.send(player, messages.key("essentials.teleport.failed"));
+                    if (onCancel != null) {
+                        onCancel.accept(player);
+                    }
+                    return;
+                }
+                messages.send(player, messages.key("essentials.teleport.success_warmup"));
                 if (onSuccess != null) {
                     onSuccess.accept(player);
                 }

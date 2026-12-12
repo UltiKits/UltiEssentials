@@ -1,5 +1,6 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.utils.CancelTeleports;
 import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.service.TpaService;
@@ -166,5 +167,21 @@ class TpaCommandsTest {
 
     private void expect(PlayerMock player, String key, Arg... args) {
         new MessageAssertions(messages).assertMessage(player, messages.key(key), args);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectedAcceptanceKeepsTheOriginalRequest(boolean here) {
+        var sent = here ? requests.sendTpaHereRequest(sender, target) : requests.sendTpaRequest(sender, target);
+        assertThat(sent).isEqualTo(TpaService.TpaResult.SENT);
+        var request = requests.getRequest(target.getUniqueId());
+        try (var ignored = new CancelTeleports()) {
+            run(target, "tpaccept");
+        }
+
+        assertThat(requests.getRequest(target.getUniqueId())).isSameAs(request);
+        expect(target, "essentials.teleport.failed");
+        expect(sender, "essentials.teleport.failed");
+        assertThat(requests.acceptRequest(target)).isEqualTo(TpaService.TpaResult.ACCEPTED);
     }
 }

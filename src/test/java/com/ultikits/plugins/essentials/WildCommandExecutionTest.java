@@ -75,6 +75,31 @@ class WildCommandExecutionTest {
     }
 
     @Test
+    void rejectsOutsideCandidatesBeforeLoadingChunks() {
+        PlayerMock player = player("Border");
+        world.getWorldBorder().setSize(20);
+
+        start(player);
+
+        assertThat(world.loads).isEmpty();
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
+    }
+
+    @Test
+    void rechecksTheBorderAfterLoadingTheChunk() throws Exception {
+        PlayerMock player = player("Shrinking");
+        Location origin = player.getLocation();
+        start(player);
+        world.getWorldBorder().setSize(20);
+        completeOffThread(0);
+        time.advanceTicks(1);
+
+        assertThat(player.getLocation()).isEqualTo(origin);
+        assertThat(world.loads).hasSize(1);
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
+    }
+
+    @Test
     void waitsForTheAsyncChunkThenChecksAndTeleportsOnThePrimaryThread() throws Exception {
         PlayerMock player = player("Explorer");
         Location origin = player.getLocation();

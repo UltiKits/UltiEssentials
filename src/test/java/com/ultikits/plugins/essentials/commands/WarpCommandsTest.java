@@ -12,13 +12,20 @@ import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
+import io.papermc.paper.plugin.lifecycle.event.registrar.ReloadableRegistrarEvent;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.Location;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.command.CommandSourceStackMock;
+import org.mockbukkit.mockbukkit.command.brigadier.PaperCommandsMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import org.mockbukkit.mockbukkit.plugin.lifecycle.event.LifecycleEventRunnerMock;
 
 import java.util.List;
 import java.util.Locale;
@@ -63,6 +70,25 @@ class WarpCommandsTest {
         config.setWarpTeleportWarmup(0);
         warps.getAllWarps().forEach(record -> warps.deleteWarp(record.getName()));
         player.disconnect();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"warp", "delwarp"})
+    void quotesMultiwordWarpSuggestions(String label) {
+        var registrar = new PaperCommandsMock();
+        registrar.newDispatcher();
+        LifecycleEventRunnerMock.INSTANCE.callReloadableRegistrarEvent(LifecycleEvents.COMMANDS,
+                registrar, Plugin.class, ReloadableRegistrarEvent.Cause.RELOAD);
+        var dispatcher = registrar.getDispatcherInternal();
+        var source = new CommandSourceStackMock(origin, player, player);
+        run("setwarp \"market square\"");
+        seed("market");
+
+        String input = label + " ";
+        var suggestions = dispatcher.getCompletionSuggestions(dispatcher.parse(input, source)).join().getList();
+        assertThat(suggestions).extracting(s -> s.apply(input))
+                .contains(label + " market", label + " \"market square\"")
+                .doesNotContain(label + " market square");
     }
 
     @Test

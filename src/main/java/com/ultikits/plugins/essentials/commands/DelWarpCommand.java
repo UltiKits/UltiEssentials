@@ -8,7 +8,6 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * Command for deleting warps.
@@ -54,10 +53,7 @@ public class DelWarpCommand extends BaseEssentialsCommand {
     @Override
     protected List<String> suggest(CommandSender sender, String label, String[] args) {
         if (sender instanceof Player && args.length == 1) {
-            return warpService.getAllWarps().stream()
-                .map(w -> w.getName())
-                .filter(n -> n.toLowerCase().startsWith(args[0].toLowerCase()))
-                .collect(Collectors.toList());
+            return WarpCommand.warpSuggestions(warpService.getAllWarps(), args[0]);
         }
         return super.suggest(sender, label, args);
     }

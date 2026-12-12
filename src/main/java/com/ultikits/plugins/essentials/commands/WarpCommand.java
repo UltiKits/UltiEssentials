@@ -1,5 +1,7 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.ultikits.plugins.essentials.entity.WarpData;
 import com.ultikits.plugins.essentials.enums.TeleportResult;
 import com.ultikits.plugins.essentials.service.WarpService;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -9,7 +11,6 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * Command for teleporting to warps.
@@ -71,11 +72,18 @@ public class WarpCommand extends BaseEssentialsCommand {
     @Override
     protected List<String> suggest(CommandSender sender, String label, String[] args) {
         if (sender instanceof Player player && args.length == 1) {
-            return warpService.getAccessibleWarps(player).stream()
-                .map(w -> w.getName())
-                .filter(n -> n.toLowerCase().startsWith(args[0].toLowerCase()))
-                .collect(Collectors.toList());
+            return warpSuggestions(warpService.getAccessibleWarps(player), args[0]);
         }
         return super.suggest(sender, label, args);
+    }
+
+    static List<String> warpSuggestions(List<WarpData> warps, String prefix) {
+        return warps.stream()
+                .map(WarpData::getName)
+                .map(name -> name.startsWith("\"") || name.chars().anyMatch(Character::isWhitespace)
+                        ? StringArgumentType.escapeIfRequired(name) : name)
+                .filter(name -> name.regionMatches(true, 0, prefix, 0, prefix.length())
+                        || (name.startsWith("\"") && name.regionMatches(true, 1, prefix, 0, prefix.length())))
+                .toList();
     }
 }

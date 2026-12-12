@@ -90,9 +90,7 @@ public class TpaService {
             return TpaResult.SELF_REQUEST;
         }
 
-        // Check cross-world
-        if (!config.isTpaAllowCrossWorld() &&
-            !sender.getWorld().equals(target.getWorld())) {
+        if (isCrossWorldBlocked(sender, target)) {
             return TpaResult.CROSS_WORLD_DISABLED;
         }
 
@@ -129,6 +127,10 @@ public class TpaService {
         return TpaResult.SENT;
     }
 
+    private boolean isCrossWorldBlocked(Player sender, Player target) {
+        return !config.isTpaAllowCrossWorld() && !sender.getWorld().equals(target.getWorld());
+    }
+
     /**
      * Accepts a pending TPA request.
      *
@@ -149,6 +151,9 @@ public class TpaService {
         if (sender == null || !sender.isOnline()) {
             cancelRequest(target.getUniqueId());
             return TpaResult.SENDER_OFFLINE;
+        }
+        if (isCrossWorldBlocked(sender, target)) {
+            return TpaResult.CROSS_WORLD_DISABLED;
         }
 
         // Perform teleport based on type

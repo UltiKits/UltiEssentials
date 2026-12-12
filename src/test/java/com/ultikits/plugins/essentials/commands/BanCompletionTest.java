@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.ultikits.plugins.essentials.UltiEssentials;
+import com.ultikits.plugins.essentials.entity.BanData;
 import com.ultikits.plugins.essentials.service.BanService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -36,6 +37,8 @@ import static org.mockito.Mockito.when;
 class BanCompletionTest {
     @Autowired
     private BanService bans;
+    @Autowired
+    private UltiEssentials module;
 
     private CommandDispatcher<CommandSourceStack> dispatcher;
 
@@ -44,7 +47,8 @@ class BanCompletionTest {
         if (server.getWorlds().isEmpty()) {
             server.addSimpleWorld("completion");
         }
-        bans.getActiveBans().forEach(ban -> bans.unbanPlayerByName(ban.getPlayerName()));
+        var store = module.getDataOperator(BanData.class);
+        store.getAll().forEach(ban -> store.delById(ban.getId()));
         var registrar = new PaperCommandsMock();
         registrar.newDispatcher();
         LifecycleEventRunnerMock.INSTANCE.callReloadableRegistrarEvent(LifecycleEvents.COMMANDS,

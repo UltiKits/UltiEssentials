@@ -155,6 +155,15 @@ class BanCommandsTest {
     }
 
     @Test
+    void unbanAcceptsDifferentCapitalization() throws CommandSyntaxException {
+        UUID target = server.getOfflinePlayer("Steve").getUniqueId();
+        run("eban Steve");
+        assertThat(bans.getActiveBan(target)).isNotNull();
+        run("unban steve");
+        assertThat(bans.getActiveBan(target)).isNull();
+    }
+
+    @Test
     void unbanWithoutAnyRecordReportsNotBanned() throws CommandSyntaxException {
         run("unban UnbannedTarget");
         replies().assertMessage(issuer, messages.key("essentials.unban.not_banned"),

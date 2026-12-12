@@ -658,6 +658,12 @@ class BanServiceMockitoTest {
         }
 
         @Test
+        @DisplayName("Should reject trailing digits without a unit")
+        void shouldRejectTrailingDigitsWithoutUnit() {
+            assertThat(BanService.parseDuration("1h30")).isEqualTo(-1);
+        }
+
+        @Test
         @DisplayName("Should return -1 for unknown unit character")
         void shouldReturnNegativeOneForUnknownUnit() {
             assertThat(BanService.parseDuration("5x")).isEqualTo(-1);

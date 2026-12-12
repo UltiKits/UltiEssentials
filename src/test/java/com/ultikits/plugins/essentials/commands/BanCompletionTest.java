@@ -96,9 +96,11 @@ class BanCompletionTest {
     @ValueSource(strings = {"ban", "tempban"})
     void playerCompletionPreservesVanishVisibility(String name, ServerMock server) throws CommandSyntaxException {
         PlayerMock viewer = moderator(server, permission(name));
-        onlinePlayers(server);
+        PlayerMock hidden = onlinePlayers(server);
         assertThat(complete(viewer, name + " aL", server)).containsExactly("Alice");
         viewer.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials.hide.see", true);
+        assertThat(complete(viewer, name + " aL", server)).containsExactly("Alice");
+        viewer.showPlayer(server.getPluginManager().getPlugin("UltiTools"), hidden);
         assertThat(complete(viewer, name + " aL", server)).containsExactlyInAnyOrder("Alice", "AlexHidden");
     }
 
@@ -162,6 +164,15 @@ class BanCompletionTest {
             assertThat(complete(sender, "unban aL", server)).isEmpty();
             assertThat(complete(sender, "unban bO", server)).containsExactly("BobBanned");
         }
+    }
+
+    @Test
+    void respectsBukkitVisibility(ServerMock server) {
+        PlayerMock viewer = moderator(server, "ultiessentials.tpa", "ultiessentials.hide.see");
+        PlayerMock alex = server.addPlayer("Alex");
+        viewer.hidePlayer(server.getPluginManager().getPlugin("UltiTools"), alex);
+        assertThat(viewer.canSee(alex)).isFalse();
+        assertThat(complete(viewer, "tpa Al", server)).doesNotContain("Alex");
     }
 
     @Test

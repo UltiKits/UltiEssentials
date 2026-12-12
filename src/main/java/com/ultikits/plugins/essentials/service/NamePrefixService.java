@@ -149,7 +149,7 @@ public class NamePrefixService {
             playerTeams.put(uuid, team);
         }
 
-        // Add player to team
+        // Bukkit moves this entry out of any legacy short-ID team, leaving its other members intact.
         if (!team.hasEntry(player.getName())) {
             team.addEntry(player.getName());
         }
@@ -177,7 +177,7 @@ public class NamePrefixService {
     }
 
     private static String teamNameFor(UUID uuid) {
-        return "up_" + uuid.toString().substring(0, 8);
+        return "up_" + uuid;
     }
 
     /**

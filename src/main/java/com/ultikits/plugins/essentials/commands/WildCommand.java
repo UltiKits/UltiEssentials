@@ -10,6 +10,8 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockSupport;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -138,12 +140,14 @@ public class WildCommand extends BaseEssentialsCommand {
         int top = Math.min(world.getMaxHeight(), bottom + world.getLogicalHeight());
         int airAbove = 0;
         for (int y = top - 1; y >= bottom; y--) {
-            Material type = world.getBlockAt(x, y, z).getType();
+            Block ground = world.getBlockAt(x, y, z);
+            Material type = ground.getType();
             if (type.isAir()) {
                 airAbove++;
                 continue;
             }
-            if (airAbove >= 2 && type.isSolid() && type != Material.MAGMA_BLOCK) {
+            if (airAbove >= 2 && type.isSolid() && type != Material.MAGMA_BLOCK
+                    && ground.getBlockData().isFaceSturdy(BlockFace.UP, BlockSupport.FULL)) {
                 return new Location(world, x + 0.5, y + 1, z + 0.5);
             }
             airAbove = 0;

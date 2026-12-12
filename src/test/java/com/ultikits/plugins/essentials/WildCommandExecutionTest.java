@@ -13,6 +13,9 @@ import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockSupport;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
@@ -22,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.block.BlockMock;
@@ -36,6 +40,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @UltiToolsTest(value = UltiEssentials.class, config = {
         @ConfigOverride(module = UltiEssentials.class, entity = EssentialsConfig.class,
@@ -167,8 +173,10 @@ class WildCommandExecutionTest {
         new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
     }
 
-    @Test
-    void netherSkipsTheRoofAndUnsafeLedges() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = Material.class, names = {"MAGMA_BLOCK", "CAMPFIRE", "SOUL_CAMPFIRE", "OAK_FENCE_GATE"})
+    void netherSkipsTheRoofAndUnsafeLedges(Material ledge) throws Exception {
+        world.ledge = ledge;
         PlayerMock player = player("Explorer");
         world.setEnvironment(World.Environment.NETHER);
         start(player);
@@ -335,6 +343,17 @@ class WildCommandExecutionTest {
         private int blockReads;
         private UnsafeColumn unsafe;
         private boolean sealed;
+        private Material ledge = Material.MAGMA_BLOCK;
+
+        // MockBukkit does not implement face support. Campfires and open gates lack a full top face.
+        private BlockMock floor(Material type, boolean fullTop) {
+            BlockMock block = mock(BlockMock.class);
+            BlockData data = mock(BlockData.class);
+            when(block.getType()).thenReturn(type);
+            when(block.getBlockData()).thenReturn(data);
+            when(data.isFaceSturdy(BlockFace.UP, BlockSupport.FULL)).thenReturn(fullTop);
+            return block;
+        }
 
         DeferredWorld() {
             super(Material.GRASS_BLOCK, 256, 4);
@@ -364,11 +383,16 @@ class WildCommandExecutionTest {
             blockReads++;
             BlockMock block = super.getBlockAt(blockX, blockY, blockZ);
             if (hasCeiling()) {
+                if (blockY == 80) {
+                    return floor(ledge, ledge == Material.MAGMA_BLOCK);
+                }
+                if (blockY == 70 && !sealed) {
+                    return floor(Material.NETHERRACK, true);
+                }
                 block.setType(switch (blockY) {
                     case 127 -> Material.BEDROCK;
                     case 100, 98, 90 -> Material.NETHERRACK;
                     case 101, 92 -> Material.LAVA;
-                    case 80 -> Material.MAGMA_BLOCK;
                     default -> blockY <= 70 || (sealed && blockY < 80) ? Material.NETHERRACK : Material.AIR;
                 });
             }

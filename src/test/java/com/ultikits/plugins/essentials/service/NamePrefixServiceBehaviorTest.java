@@ -145,6 +145,24 @@ class NamePrefixServiceBehaviorTest {
     }
 
     @Test
+    void restoresRemovedTeamOnNextRefresh() {
+        config.setNamePrefixUpdateInterval(5);
+        service.init();
+        time.advanceTicks(20);
+        Team original = main.getEntryTeam(player.getName());
+        String name = original.getName();
+        original.unregister();
+
+        time.advanceTicks(100);
+
+        Team restored = main.getTeam(name);
+        assertThat(restored).isNotNull().isNotSameAs(original);
+        assertThat(restored.hasEntry(player.getName())).isTrue();
+        assertThat(restored.prefix()).isEqualTo(Component.text("Prefix ", net.kyori.adventure.text.format.NamedTextColor.GREEN));
+        assertThat(restored.suffix()).isEqualTo(Component.text(" Suffix"));
+    }
+
+    @Test
     void removesTheEntryButLeavesItsTeamRegistered() {
         service.init();
         service.removePlayer(player);

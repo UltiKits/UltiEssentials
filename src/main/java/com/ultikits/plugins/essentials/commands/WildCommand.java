@@ -10,6 +10,8 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockSupport;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -113,9 +115,8 @@ public class WildCommand extends BaseEssentialsCommand {
                     return;
                 }
                 if (loadFailure == null) {
-                    int y = world.getHighestBlockYAt(x, z);
-                    Location target = new Location(world, x + 0.5, y + 1, z + 0.5);
-                    if (isSafeLocation(target)) {
+                    Location target = findSafeLocation(world, x, z);
+                    if (target != null) {
                         OwnTeleports.teleport(player, target);
                         // Report where the player lands -- the destination's own block position,
                         // feet included -- not the ground block below it (UltiKits/UltiEssentials#33).
@@ -126,6 +127,32 @@ public class WildCommand extends BaseEssentialsCommand {
                 tryLocation(player, world, originX, originZ, minRange, maxRange, attempt + 1, generation);
             });
         });
+    }
+
+    private Location findSafeLocation(World world, int x, int z) {
+        if (!world.hasCeiling()) {
+            Location target = new Location(world, x + 0.5, world.getHighestBlockYAt(x, z) + 1, z + 0.5);
+            return isSafeLocation(target) ? target : null;
+        }
+
+        // Count only air inside the logical height so neither feet nor head can be above the roof.
+        int bottom = world.getMinHeight();
+        int top = Math.min(world.getMaxHeight(), bottom + world.getLogicalHeight());
+        int airAbove = 0;
+        for (int y = top - 1; y >= bottom; y--) {
+            Block ground = world.getBlockAt(x, y, z);
+            Material type = ground.getType();
+            if (type.isAir()) {
+                airAbove++;
+                continue;
+            }
+            if (airAbove >= 2 && type.isSolid() && type != Material.MAGMA_BLOCK
+                    && ground.getBlockData().isFaceSturdy(BlockFace.UP, BlockSupport.FULL)) {
+                return new Location(world, x + 0.5, y + 1, z + 0.5);
+            }
+            airAbove = 0;
+        }
+        return null;
     }
 
     /**

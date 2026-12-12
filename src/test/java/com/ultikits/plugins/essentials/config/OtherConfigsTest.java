@@ -172,7 +172,7 @@ class OtherConfigsTest {
         @Test
         @DisplayName("Should have default world")
         void shouldHaveDefaultWorld() {
-            assertThat(config.getWorld()).isEqualTo("world");
+            assertThat(config.getWorld()).isEmpty();
         }
 
         @Test

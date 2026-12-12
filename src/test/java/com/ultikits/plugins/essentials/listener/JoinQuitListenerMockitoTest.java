@@ -42,6 +42,16 @@ class JoinQuitListenerMockitoTest {
         EssentialsTestHelper.setField(listener, "spawnConfig", spawnConfig);
     }
 
+    @Test
+    void freshInstallKeepsServerDestination() {
+        World world = EssentialsTestHelper.createMockWorld("world");
+        when(EssentialsTestHelper.getMockServer().getWorld("world")).thenReturn(world);
+        Player player = EssentialsTestHelper.createMockPlayer("NewPlayer", UUID.randomUUID());
+        listener.onPlayerJoin(new PlayerJoinEvent(player, ""));
+
+        verify(player, never()).teleport(any(Location.class));
+    }
+
     @AfterEach
     void tearDown() throws Exception {
         EssentialsTestHelper.tearDown();
@@ -57,6 +67,7 @@ class JoinQuitListenerMockitoTest {
             config.setSpawnEnabled(true);
             spawnConfig.setTeleportOnFirstJoin(true);
 
+            spawnConfig.setWorld("world");
             World world = EssentialsTestHelper.createMockWorld("world");
             when(EssentialsTestHelper.getMockServer().getWorld("world")).thenReturn(world);
 

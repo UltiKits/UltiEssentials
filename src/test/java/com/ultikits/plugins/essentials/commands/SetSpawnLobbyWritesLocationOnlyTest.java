@@ -124,7 +124,7 @@ class SetSpawnLobbyWritesLocationOnlyTest {
 
         assertThat(read(spawn)).isEqualTo(anchored);
         // The running spawn is the one the file holds, not the one the command tried to set.
-        assertThat(spawn.getWorld()).isEqualTo("world");
+        assertThat(spawn.getWorld()).isEmpty();
         assertThat(Arrays.asList(spawn.getX(), spawn.getY(), spawn.getZ(), spawn.getYaw(), spawn.getPitch()))
                 .containsExactly(0.0, 64.0, 0.0, 0.0, 0.0);
         assertRefusal("Spawn point not saved:", "The spawn point is unchanged");

@@ -84,6 +84,8 @@ These commands never change the separate vanilla IP ban list. A remaining vanill
 
 `config/essentials.yml` 中的 `features.recall.enabled` 默认 `true`，现在会真正控制召回命令。改为 `false` 后执行 `/ul reload UltiEssentials` 即可禁用；旧文件中已有的 `false` 不会被覆盖。该键在 6.3.0 因命令尚不存在而删除，现在恢复为有效设置，不再报告“已移除”。更换 JAR 仍需重启。
 
+**UltiMail 兼容性。** 管理员使用 UltiEssentials 的 `/recall <player>` 传送玩家。请搭配提供 `/mail recall` 且不注册独立的 `/recall` 命令的 UltiMail 版本。`/inbox recall` 和 `/callback` 不会造成冲突。在 UltiTools-API 7.1.0 上，UltiEssentials 3.0.0 和 UltiMail 3.0.0 都会注册 `/recall`，只有先注册的模块能成功。若 UltiMail 先注册，执行 `/recall` 可能会发送通知，而非传送玩家。将 `features.recall.enabled` 设为 `false` 只会禁用管理员召回功能，不会释放 `/recall` 命令名。
+
 ### Ban command completion / 封禁命令补全
 
 `/ban` and `/tempban` suggest online names for players and the server console through the framework's sender-aware providers. Players without `ultiessentials.hide.see` do not see vanished targets; non-player senders see every online player. `/tempban` also suggests duration presets matching the typed prefix. `/unban` suggests distinct names from this module's active, unexpired ban records (including the address stored as an IP-only record's name), not the online-player list or vanilla bans. Candidates are prefix-matched without regard to case and go through framework permission/target filtering. If no active ban matches, `/unban` offers no suggestions, including at the server console.

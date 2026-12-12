@@ -37,6 +37,9 @@ class DocumentedNamesTest {
         String check = read("UAT-CHECKLIST.md").lines()
                 .filter(line -> line.startsWith("| ultiessentials.recall.summon.ultimail |")).findFirst().orElseThrow();
         assertThat(check).contains("loadAfter: [UltiMail]", "startup log", "blocked");
+        String chinese = recall.lines().filter(line -> line.startsWith("**UltiMail 兼容性")).findFirst().orElse("");
+        assertThat(chinese).contains("UltiMail 3.0.0", "`/mail recall`", "不注册独立的 `/recall`",
+                "发送通知", "不会释放 `/recall`");
     }
 
     @Test

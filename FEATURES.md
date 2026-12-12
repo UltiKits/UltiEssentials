@@ -406,7 +406,10 @@ that plugin is disabled — but the *hook* runs there too: `UltiTools#onDisable`
 unregistration or the framework's own config save). The visible consequence of that is one file:
 `NamePrefixService#shutdown` empties teams on the server's main scoreboard, which the server saves
 with the main world's data. After a clean stop, inspect the main world's saved scoreboard.
-Players get their prefix back about a second after rejoining, from the same update task.
+When name prefixes are enabled, the join task updates a returning player's prefix 10 ticks after
+they join, if they are still online. The separate periodic task refreshes prefixes and suffixes for
+online players. It first runs 20 ticks after the service starts, then repeats at the configured
+interval (5 seconds by default).
 `shutdown()` empties each `up_` team but does not unregister it, on unload as on reload. That is a
 deliberate carry-over, not an oversight: the method is shared with `/ul reload`, where the team is
 needed again moments later, and a re-installed module finds and reuses the existing team rather than

@@ -83,6 +83,21 @@ class BanServiceIntegrationTest {
     }
 
     @Test
+    void unbanIgnoresCaseButRefusesAmbiguousIdentities() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        assertThat(banService.banPlayer(first, "Steve", "test", null, "console")).isEqualTo(BanResult.SUCCESS);
+        assertThat(banService.unbanPlayerByName("steve")).isEqualTo(BanService.UnbanResult.REMOVED);
+        assertThat(banService.getActiveBan(first)).isNull();
+
+        assertThat(banService.banPlayer(first, "Steve", "test", null, "console")).isEqualTo(BanResult.SUCCESS);
+        assertThat(banService.banPlayer(second, "STEVE", "test", null, "console")).isEqualTo(BanResult.SUCCESS);
+        assertThat(banService.unbanPlayerByName("Steve")).isEqualTo(BanService.UnbanResult.AMBIGUOUS);
+        assertThat(banService.getActiveBan(first)).isNotNull();
+        assertThat(banService.getActiveBan(second)).isNotNull();
+    }
+
+    @Test
     @DisplayName("unbanFindsABanThisPluginCreated: a ban created through this plugin's own path is found and cleared through a real operator round trip, not a stubbed query")
     void unbanFindsABanThisPluginCreated() {
         UUID targetUuid = UUID.randomUUID();

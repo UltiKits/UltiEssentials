@@ -138,13 +138,13 @@ class TempBanCommandTest {
 
     @Test
     void consoleBanRecordsTheLocalizedOperatorWithNoUuid(ServerMock server) {
-        assertThat(server.dispatchCommand(server.getConsoleSender(), "tempban BadPlayer 1d hacking")).isTrue();
+        assertThat(server.dispatchCommand(server.getConsoleSender(), "tempban BadPlayer 1d repeated hacking")).isTrue();
 
         var ban = bans.getActiveBan(targetId);
         assertThat(ban).isNotNull();
         assertThat(ban.getBannedBy()).isNull();
         assertThat(ban.getBannedByName()).isEqualTo("控制台");
-        assertThat(ban.getReason()).isEqualTo("hacking");
+        assertThat(ban.getReason()).isEqualTo("repeated hacking");
         assertThat(ban.getIpAddress()).isNull();
         assertThat(ban.getExpireTime() - ban.getBanTime()).isEqualTo(TimeUnit.DAYS.toMillis(1));
     }

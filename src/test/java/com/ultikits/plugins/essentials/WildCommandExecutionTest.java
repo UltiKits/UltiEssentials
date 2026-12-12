@@ -12,6 +12,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
@@ -167,6 +168,35 @@ class WildCommandExecutionTest {
     }
 
     @Test
+    void netherSkipsTheRoofAndUnsafeLedges() throws Exception {
+        PlayerMock player = player("Explorer");
+        world.setEnvironment(World.Environment.NETHER);
+        start(player);
+        completeOffThread(0);
+        time.advanceTicks(1);
+
+        assertThat(player.getLocation().getBlockY()).isEqualTo(71);
+        assertThat(world.loads).hasSize(1);
+    }
+
+    @Test
+    void netherWithoutClearanceRefusesAfterTenAttempts() throws Exception {
+        PlayerMock player = player("Explorer");
+        Location origin = player.getLocation();
+        world.setEnvironment(World.Environment.NETHER);
+        world.sealed = true;
+        start(player);
+        for (int attempt = 0; attempt < 10; attempt++) {
+            completeOffThread(attempt);
+            time.advanceTicks(1);
+            assertThat(player.getLocation()).isEqualTo(origin);
+        }
+
+        assertThat(world.loads).hasSize(10);
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
+    }
+
+    @Test
     void disabledFeatureDoesNotStartAChunkLoad() {
         PlayerMock explorer = player("Disabled");
         Location origin = explorer.getLocation();
@@ -304,6 +334,16 @@ class WildCommandExecutionTest {
         private int synchronousChunks;
         private int blockReads;
         private UnsafeColumn unsafe;
+        private boolean sealed;
+
+        DeferredWorld() {
+            super(Material.GRASS_BLOCK, 256, 4);
+        }
+
+        @Override
+        public int getLogicalHeight() {
+            return hasCeiling() ? 128 : super.getLogicalHeight();
+        }
 
         @Override
         public CompletableFuture<Chunk> getChunkAtAsync(int chunkX, int chunkZ, boolean generate, boolean urgent) {
@@ -322,12 +362,25 @@ class WildCommandExecutionTest {
         @Override
         public BlockMock getBlockAt(int blockX, int blockY, int blockZ) {
             blockReads++;
-            return super.getBlockAt(blockX, blockY, blockZ);
+            BlockMock block = super.getBlockAt(blockX, blockY, blockZ);
+            if (hasCeiling()) {
+                block.setType(switch (blockY) {
+                    case 127 -> Material.BEDROCK;
+                    case 100, 98, 90 -> Material.NETHERRACK;
+                    case 101, 92 -> Material.LAVA;
+                    case 80 -> Material.MAGMA_BLOCK;
+                    default -> blockY <= 70 || (sealed && blockY < 80) ? Material.NETHERRACK : Material.AIR;
+                });
+            }
+            return block;
         }
 
         @Override
         public int getHighestBlockYAt(int blockX, int blockZ) {
             heightReads.add(Bukkit.isPrimaryThread());
+            if (hasCeiling()) {
+                return 127;
+            }
             if (unsafe == null) {
                 return super.getHighestBlockYAt(blockX, blockZ);
             }

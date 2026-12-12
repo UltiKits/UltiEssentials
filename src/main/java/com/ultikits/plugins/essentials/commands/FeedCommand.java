@@ -35,7 +35,7 @@ public class FeedCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "<player>", permission = "ultiessentials.heal.other")
     public void feedOtherByName(
             @CmdSender Player sender,
-            @CmdParam("player") String name) {
+            @CmdParam(value = "player", suggest = "suggestVisiblePlayers") String name) {
         feedOther(sender, Bukkit.getPlayerExact(name));
     }
 

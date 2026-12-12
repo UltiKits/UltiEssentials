@@ -27,7 +27,7 @@ public class TpaHereCommand extends BaseEssentialsCommand {
      * Send TPA-here request to a player.
      */
     @CmdMapping(format = "<player>")
-    public void sendTpaHere(@CmdSender Player sender, @CmdParam("player") String playerName) {
+    public void sendTpaHere(@CmdSender Player sender, @CmdParam(value = "player", suggest = "suggestVisiblePlayers") String playerName) {
         if (!config.isTpaEnabled()) {
             messages.send(sender, messages.key("essentials.error.feature_disabled"));
             return;

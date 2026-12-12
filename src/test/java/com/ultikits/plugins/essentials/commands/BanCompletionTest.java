@@ -160,6 +160,39 @@ class BanCompletionTest {
         }
     }
 
+    @Test
+    void playerArgumentsRespectVisibilityAndOtherPermissions(ServerMock server) throws CommandSyntaxException {
+        PlayerMock viewer = moderator(server, "ultiessentials.heal.self", "ultiessentials.gamemode.self",
+                "ultiessentials.fly", "ultiessentials.tpa", "ultiessentials.tpahere", "ultiessentials.invsee",
+                "ultiessentials.armorsee", "ultiessentials.endersee");
+        onlinePlayers(server);
+        for (String label : List.of("heal", "feed", "fly", "gm survival")) {
+            assertThat(complete(viewer, label + " aL", server)).as(label).isEmpty();
+        }
+        for (String node : List.of("heal.other", "gamemode.other", "fly.other")) {
+            viewer.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials." + node, true);
+        }
+        for (String label : List.of("heal", "feed", "fly", "gm survival", "tpa", "tpahere", "invsee",
+                "armorsee", "endersee")) {
+            assertThat(complete(viewer, label + " aL", server)).as(label).containsExactly("Alice");
+        }
+    }
+
+    @Test
+    void modesAndOwnedHomesCompleteByPrefix(ServerMock server) throws CommandSyntaxException {
+        PlayerMock viewer = moderator(server, "ultiessentials.gamemode.self", "ultiessentials.home",
+                "ultiessentials.sethome", "ultiessentials.delhome");
+        dispatcher.execute("sethome farm", source(viewer, server));
+        PlayerMock other = server.addPlayer("Other");
+        other.setOp(true);
+        dispatcher.execute("sethome factory", source(other, server));
+        assertThat(complete(viewer, "home f", server)).containsExactly("farm");
+        assertThat(complete(viewer, "delhome f", server)).containsExactly("farm");
+        assertThat(complete(viewer, "gm su", server)).containsExactly("survival");
+        dispatcher.execute("delhome farm", source(viewer, server));
+        assertThat(complete(viewer, "home f", server)).isEmpty();
+    }
+
     private List<String> complete(CommandSender sender, String commandLine, ServerMock server) {
         assertThat(dispatcher.getRoot().getChild(commandLine.split(" ", 2)[0])).isNotNull();
         return dispatcher.getCompletionSuggestions(dispatcher.parse(commandLine, source(sender, server))).join()

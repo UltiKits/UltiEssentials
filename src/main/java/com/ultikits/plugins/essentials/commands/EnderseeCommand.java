@@ -21,7 +21,7 @@ public class EnderseeCommand extends BaseEssentialsCommand {
     }
 
     @CmdMapping(format = "<player>")
-    public void enderseeByName(@CmdSender Player sender, @CmdParam("player") String name) {
+    public void enderseeByName(@CmdSender Player sender, @CmdParam(value = "player", suggest = "suggestVisiblePlayers") String name) {
         endersee(sender, Bukkit.getPlayerExact(name));
     }
 

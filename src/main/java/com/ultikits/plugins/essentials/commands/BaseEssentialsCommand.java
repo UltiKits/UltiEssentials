@@ -78,6 +78,10 @@ public abstract class BaseEssentialsCommand extends BaseCommandExecutor {
      * @return the matching names visible to the sender
      */
     protected List<String> suggestBanPlayers(CommandSender sender, String prefix) {
+        return suggestVisiblePlayers(sender, prefix);
+    }
+
+    protected List<String> suggestVisiblePlayers(CommandSender sender, String prefix) {
         return suggestOnlinePlayers(sender instanceof Player ? (Player) sender : null, prefix);
     }
 

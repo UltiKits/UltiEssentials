@@ -44,6 +44,14 @@ public class HomeService {
 
     private DataOperator<HomeData> homeOperator;
 
+    // Completion is synchronous. Load once on the first Tab and invalidate on membership changes.
+    private final Map<UUID, List<String>> completionNames = new WeakHashMap<>();
+
+    public List<String> homeNames(UUID playerUuid) {
+        return completionNames.computeIfAbsent(playerUuid,
+                id -> getHomes(id).stream().map(HomeData::getName).distinct().toList());
+    }
+
     /**
      * Initializes the service with the data operator.
      * Automatically called by the IoC container after construction.
@@ -180,6 +188,7 @@ public class HomeService {
             .build();
         
         homeOperator.insert(newHome);
+        completionNames.remove(playerUuid);
         return SetHomeResult.CREATED;
     }
     
@@ -205,6 +214,7 @@ public class HomeService {
             return DeleteResult.NOT_FOUND;
         }
         homeOperator.delById(home.getId());
+        completionNames.remove(playerUuid);
         if (getHome(playerUuid, normalizedName) != null) {
             log.error(MessageText.fallback(messages, "essentials.log.home_delete_not_applied", Arg.string("home", String.valueOf(normalizedName)), Arg.string("player", String.valueOf(playerUuid)), Arg.string("record", String.valueOf(home.getId()))));
             return DeleteResult.FAILED;

@@ -46,7 +46,7 @@ public class FlyCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "<player>", permission = "ultiessentials.fly.other")
     public void toggleFlyOtherByName(
             @CmdSender Player sender,
-            @CmdParam("player") String name) {
+            @CmdParam(value = "player", suggest = "suggestVisiblePlayers") String name) {
         toggleFlyOther(sender, Bukkit.getPlayerExact(name));
     }
 

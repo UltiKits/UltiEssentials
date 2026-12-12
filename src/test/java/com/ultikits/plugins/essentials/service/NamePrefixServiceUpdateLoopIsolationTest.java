@@ -40,6 +40,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -151,19 +152,13 @@ class NamePrefixServiceUpdateLoopIsolationTest {
         verify(firstTeam).prefix(PREFIX);
         UUID firstId = first.getUniqueId();
         String teamName = "up_" + firstId.toString().substring(0, 8);
-        IllegalStateException unregistered = new IllegalStateException("Unregistered scoreboard component");
-        // Team#unregister(): the old object now throws, and the scoreboard no longer knows the name,
-        // so a new team with that name is what getTeam/registerNewTeam hand out.
-        doThrow(unregistered).when(firstTeam).hasEntry(anyString());
         Team recreated = teamFor("First");
         teams.put(teamName, recreated);
 
         runUpdate();
-        runUpdate();
 
-        verify(failureLog, times(1)).error(eq(logText("failed", "First")), same(unregistered));
         verify(recreated).prefix(PREFIX);
-        verify(failureLog).info(logText("recovered", "First"));
+        verifyNoInteractions(failureLog);
     }
 
     @Test

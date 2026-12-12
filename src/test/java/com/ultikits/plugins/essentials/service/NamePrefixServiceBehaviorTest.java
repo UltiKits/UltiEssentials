@@ -174,6 +174,37 @@ class NamePrefixServiceBehaviorTest {
     }
 
     @Test
+    void recreatesTeamOnFirstUpdateAfterQuitAndTeamRemoval() {
+        service.init();
+        service.updatePlayer(player);
+        Team team = main.getEntryTeam(player.getName());
+        String name = team.getName();
+        team.addEntry("Other");
+        service.removePlayer(player);
+        team.unregister();
+
+        service.updatePlayer(player);
+
+        Team recreated = main.getEntryTeam(player.getName());
+        assertThat(recreated.getName()).isEqualTo(name);
+        assertThat(recreated.prefix()).isEqualTo(Component.text("Prefix ", net.kyori.adventure.text.format.NamedTextColor.GREEN));
+    }
+
+    @Test
+    void quitBeforeJoinUpdateIgnoresRemovedTeam() {
+        service.init();
+        service.updatePlayer(player);
+        Team team = main.getEntryTeam(player.getName());
+        team.addEntry("Other");
+        service.removePlayer(player);
+        team.unregister();
+
+        service.removePlayer(player);
+
+        assertThat(main.getEntryTeam(player.getName())).isNull();
+    }
+
+    @Test
     void shutdownCancelsTheCurrentTaskAndPreventsALateJoinUpdate() throws Exception {
         service.shutdown();
         service.reload();

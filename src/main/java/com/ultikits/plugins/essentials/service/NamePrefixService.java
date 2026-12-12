@@ -59,8 +59,10 @@ public class NamePrefixService {
     private final RepeatedFailureFilter<UUID> updateFailures = new RepeatedFailureFilter<>();
 
     private record Membership(Team team, String entry) {
-        void remove() {
-            team.removeEntry(entry);
+        void removeFrom(Team registered) {
+            if (team.equals(registered)) {
+                registered.removeEntry(entry);
+            }
         }
     }
 
@@ -113,14 +115,6 @@ public class NamePrefixService {
         try {
             updatePlayer(player);
         } catch (RuntimeException e) {
-            // Drop the cached team only if it is stale: once it was removed (for example with the
-            // vanilla team command) it throws on every use, and the next update must look the team up
-            // again or register a new one. A still-registered team is kept, because quit and shutdown
-            // need it to remove the entry an earlier step of this update may already have added.
-            Membership cached = playerTeams.get(uuid);
-            if (cached != null && isStale(uuid, cached.team())) {
-                playerTeams.remove(uuid);
-            }
             if (updateFailures.firstFailure(uuid)) {
                 failureLog.error(MessageText.fallback(messages, "essentials.log.name_prefix_failed", Arg.string("player", String.valueOf(player.getName()))), e);
             }
@@ -143,15 +137,15 @@ public class NamePrefixService {
 
         UUID uuid = player.getUniqueId();
 
-        // Get or create team
+        String teamName = teamNameFor(uuid);
+        Team team = scoreboard.getTeam(teamName);
         Membership cached = playerTeams.get(uuid);
-        Team team = cached == null ? null : cached.team();
+        // A replacement can have the same name while the old team still accepts writes.
+        if (cached != null && !cached.team().equals(team)) {
+            playerTeams.remove(uuid);
+        }
         if (team == null) {
-            String teamName = teamNameFor(uuid);
-            team = scoreboard.getTeam(teamName);
-            if (team == null) {
-                team = scoreboard.registerNewTeam(teamName);
-            }
+            team = scoreboard.registerNewTeam(teamName);
         }
 
         // Add player to team
@@ -187,16 +181,6 @@ public class NamePrefixService {
     }
 
     /**
-     * Whether a cached team no longer is the team the scoreboard holds under its name. Compared by
-     * the scoreboard's current team rather than by calling the cached object, which throws once its
-     * team was removed; CraftBukkit's {@code CraftTeam#equals} compares the underlying team, so a team
-     * re-registered under the same name is also detected.
-     */
-    private boolean isStale(UUID uuid, Team cached) {
-        return !cached.equals(scoreboard.getTeam(teamNameFor(uuid)));
-    }
-
-    /**
      * Removes a player from the system.
      */
     public void removePlayer(Player player) {
@@ -204,7 +188,7 @@ public class NamePrefixService {
         updateFailures.forget(uuid);
         Membership membership = playerTeams.remove(uuid);
         if (membership != null) {
-            membership.remove();
+            membership.removeFrom(scoreboard.getTeam(teamNameFor(uuid)));
         }
     }
 
@@ -234,7 +218,7 @@ public class NamePrefixService {
         // A removed team must not prevent cleanup of the remaining players.
         for (Map.Entry<UUID, Membership> recorded : playerTeams.entrySet()) {
             try {
-                recorded.getValue().remove();
+                recorded.getValue().removeFrom(scoreboard.getTeam(teamNameFor(recorded.getKey())));
             } catch (RuntimeException e) {
                 // Name the player when they are online; use the UUID otherwise.
                 Player player = Bukkit.getPlayer(recorded.getKey());

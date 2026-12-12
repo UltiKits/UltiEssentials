@@ -153,18 +153,36 @@ class NamePrefixServiceUpdateLoopIsolationTest {
         UUID firstId = first.getUniqueId();
         String teamName = "up_" + firstId.toString().substring(0, 8);
         IllegalStateException unregistered = new IllegalStateException("Unregistered scoreboard component");
-        // Team#unregister(): the old object now throws, and the scoreboard no longer knows the name,
-        // so a new team with that name is what getTeam/registerNewTeam hand out.
-        doThrow(unregistered).when(firstTeam).hasEntry(anyString());
+        // Removal during the update can still fail after the scoreboard lookup.
+        when(firstTeam.hasEntry(anyString())).thenAnswer(call -> {
+            teams.remove(teamName);
+            throw unregistered;
+        });
+        runUpdate();
+
         Team recreated = teamFor("First");
         teams.put(teamName, recreated);
-
-        runUpdate();
         runUpdate();
 
         verify(failureLog, times(1)).error(eq(logText("failed", "First")), same(unregistered));
         verify(recreated).prefix(PREFIX);
         verify(failureLog).info(logText("recovered", "First"));
+    }
+
+    @Test
+    void replacementReceivesTheNextUpdate() {
+        runUpdate();
+        Team replacement = teamFor("First");
+        teams.replaceAll((name, team) -> team == firstTeam ? replacement : team);
+
+        runUpdate();
+
+        verify(replacement).addEntry("First");
+        verify(replacement).prefix(PREFIX);
+        verify(replacement).suffix(Component.empty());
+        verify(firstTeam).prefix(PREFIX);
+        service.removePlayer(first);
+        verify(replacement).removeEntry("First");
     }
 
     @Test

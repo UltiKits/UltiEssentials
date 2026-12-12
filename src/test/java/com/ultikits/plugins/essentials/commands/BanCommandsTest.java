@@ -155,6 +155,18 @@ class BanCommandsTest {
     }
 
     @Test
+    void ambiguousUnbanExplainsWhyNoRecordsChanged() throws CommandSyntaxException {
+        for (String name : List.of("Steve", "STEVE")) {
+            assertThat(bans.banPlayer(UUID.randomUUID(), name, "test", null, "Console"))
+                    .isEqualTo(BanService.BanResult.SUCCESS);
+        }
+        run("unban Steve");
+        assertThat(drain(issuer)).containsExactly("Multiple players match Steve. No bans were changed.");
+        assertThat(bans.getActiveBans()).hasSize(2);
+        assertThat(witness.nextComponentMessage()).isNull();
+    }
+
+    @Test
     void unbanAcceptsDifferentCapitalization() throws CommandSyntaxException {
         UUID target = server.getOfflinePlayer("Steve").getUniqueId();
         run("eban Steve");

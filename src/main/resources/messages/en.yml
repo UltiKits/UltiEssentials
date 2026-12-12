@@ -91,6 +91,7 @@ essentials.unlock.failed: "<red>Unlock failed: this container's lock record coul
 essentials.home.delete_failed: "<red>Deletion failed: this home's record could not be removed from storage. Please contact an administrator"
 essentials.warp.delete_failed: "<red>Deletion failed: this warp's record could not be removed from storage. Please contact an administrator (<warp>)"
 essentials.unban.failed: "<red>Unban failed: this player's ban record could not be updated and the player is still banned. Please contact an administrator (<player>)"
+essentials.unban.ambiguous: "<red>Multiple players match <player>. No bans were changed."
 essentials.home.update_failed: "<red>Set failed: the home's new location could not be written to storage and you will still be teleported to the old one. Please contact an administrator (<home>)"
 essentials.log.repair_unavailable: "The stored-primary-key repair is unavailable; records written before UltiKits/UltiEssentials#34 was fixed were left as they are"
 essentials.log.repair_failed: "The stored-primary-key repair failed; records written before UltiKits/UltiEssentials#34 was fixed were left as they are, and the repair will run again on the next start-up"

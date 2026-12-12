@@ -159,7 +159,7 @@ class IpBanCommandsTest {
     }
 
     @ParameterizedTest
-    @EnumSource(BanService.UnbanResult.class)
+    @EnumSource(value = BanService.UnbanResult.class, mode = EnumSource.Mode.EXCLUDE, names = "AMBIGUOUS")
     void reportsAllLiftingOutcomesWithoutFalseSuccess(BanService.UnbanResult result) {
         bans.liftResult = result;
         assertThat(issuer.performCommand("unbanip " + IPV4)).isTrue();
@@ -168,6 +168,7 @@ class IpBanCommandsTest {
             case REMOVED -> "essentials.ipunban.success";
             case FAILED -> "essentials.ipunban.failed";
             case NOT_BANNED -> "essentials.ipunban.not_banned";
+            case AMBIGUOUS -> throw new AssertionError("IP addresses cannot match ambiguous player names");
         };
         var address = Arg.string("address", IPV4);
         reply(issuer, key, address);

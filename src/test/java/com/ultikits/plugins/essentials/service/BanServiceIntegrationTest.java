@@ -92,7 +92,7 @@ class BanServiceIntegrationTest {
 
         assertThat(banService.banPlayer(first, "Steve", "test", null, "console")).isEqualTo(BanResult.SUCCESS);
         assertThat(banService.banPlayer(second, "STEVE", "test", null, "console")).isEqualTo(BanResult.SUCCESS);
-        assertThat(banService.unbanPlayerByName("Steve")).isEqualTo(BanService.UnbanResult.FAILED);
+        assertThat(banService.unbanPlayerByName("Steve")).isEqualTo(BanService.UnbanResult.AMBIGUOUS);
         assertThat(banService.getActiveBan(first)).isNotNull();
         assertThat(banService.getActiveBan(second)).isNotNull();
     }

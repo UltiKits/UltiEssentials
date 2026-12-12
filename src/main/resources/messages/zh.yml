@@ -91,6 +91,7 @@ essentials.unlock.failed: "<red>解锁失败，该容器的锁定记录无法移
 essentials.home.delete_failed: "<red>删除失败，该家的记录无法从存储中移除，请联系管理员"
 essentials.warp.delete_failed: "<red>删除失败，该地标点的记录无法从存储中移除，请联系管理员 (<warp>)"
 essentials.unban.failed: "<red>解禁失败，该玩家的封禁记录无法更新，该玩家仍处于封禁状态，请联系管理员 (<player>)"
+essentials.unban.ambiguous: "<red>有多个玩家与 <player> 匹配。未更改任何封禁记录。"
 essentials.home.update_failed: "<red>设置失败，家的新位置无法写入存储，仍将传送到旧位置，请联系管理员 (<home>)"
 essentials.log.repair_unavailable: "存储主键修复不可用；在 UltiKits/UltiEssentials#34 修复之前写入的记录保持原样"
 essentials.log.repair_failed: "存储主键修复失败；在 UltiKits/UltiEssentials#34 修复之前写入的记录保持原样，下次启动时会再次执行修复"

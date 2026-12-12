@@ -40,6 +40,10 @@ public class UnbanCommand extends BaseEssentialsCommand {
     public void unban(@CmdSender CommandSender sender, @CmdParam(value = "player", suggest = "suggestBannedPlayers") String playerName) {
         BanService.UnbanResult outcome = banService.unbanPlayerByName(playerName);
 
+        if (outcome == BanService.UnbanResult.AMBIGUOUS) {
+            messages.send(sender, messages.key("essentials.unban.ambiguous"), Arg.string("player", playerName));
+            return;
+        }
         if (outcome == BanService.UnbanResult.FAILED) {
             // Never the "not banned" branch below: the ban record is still active, so the player is
             // still rejected at login and /banlist still lists them. Reporting "not banned" would

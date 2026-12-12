@@ -6,6 +6,8 @@ import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
 import com.ultikits.ultitools.text.Arg;
 import org.bukkit.entity.Player;
+import org.bukkit.command.CommandSender;
+import java.util.List;
 
 /**
  * Command to delete a home.
@@ -21,12 +23,16 @@ public class DelHomeCommand extends BaseEssentialsCommand {
     
     @Autowired
     private EssentialsConfig config;
+
+    private List<String> suggestHomes(CommandSender sender) {
+        return HomeCommand.homeSuggestions(homeService, sender);
+    }
     
     /**
      * Delete a home by name.
      */
     @CmdMapping(format = "<name>")
-    public void deleteHome(@CmdSender Player player, @CmdParam("name") String name) {
+    public void deleteHome(@CmdSender Player player, @CmdParam(value = "name", suggest = "suggestHomes") String name) {
         if (!config.isHomeEnabled()) {
             messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;

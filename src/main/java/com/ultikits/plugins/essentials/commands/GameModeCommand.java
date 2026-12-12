@@ -7,6 +7,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import java.util.List;
 
 /**
  * Command to change player game mode.
@@ -17,12 +18,16 @@ public class GameModeCommand extends BaseEssentialsCommand {
 
     private final EssentialsConfig config;
 
+    private List<String> suggestModes(CommandSender sender) {
+        return List.of("survival", "creative", "adventure", "spectator", "s", "c", "a", "sp", "0", "1", "2", "3");
+    }
+
     public GameModeCommand(EssentialsConfig config) {
         this.config = config;
     }
 
     @CmdMapping(format = "<mode>")
-    public void setGameMode(@CmdSender Player player, @CmdParam("mode") String mode) {
+    public void setGameMode(@CmdSender Player player, @CmdParam(value = "mode", suggest = "suggestModes") String mode) {
         if (!config.isGamemodeEnabled()) {
             messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;
@@ -41,9 +46,9 @@ public class GameModeCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "<mode> <player>", permission = "ultiessentials.gamemode.other")
     public void setGameModeOtherByName(
             @CmdSender Player sender,
-            @CmdParam("mode") String mode,
-            @CmdParam("player") String name) {
-        setGameModeOther(sender, mode, Bukkit.getPlayer(name));
+            @CmdParam(value = "mode", suggest = "suggestModes") String mode,
+            @CmdParam(value = "player", suggest = "suggestVisiblePlayers") String name) {
+        setGameModeOther(sender, mode, Bukkit.getPlayerExact(name));
     }
 
     public void setGameModeOther(

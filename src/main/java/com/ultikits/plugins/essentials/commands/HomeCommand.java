@@ -1,5 +1,6 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.HomeData;
 import com.ultikits.plugins.essentials.enums.TeleportResult;
@@ -7,6 +8,7 @@ import com.ultikits.plugins.essentials.service.HomeService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
 import org.bukkit.entity.Player;
+import org.bukkit.command.CommandSender;
 
 import java.util.List;
 
@@ -24,6 +26,20 @@ public class HomeCommand extends BaseEssentialsCommand {
     
     @Autowired
     private EssentialsConfig config;
+
+    private List<String> suggestHomes(CommandSender sender) {
+        return homeSuggestions(homeService, sender);
+    }
+
+    static List<String> homeSuggestions(HomeService homes, CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            return List.of();
+        }
+        return homes.homeNames(player.getUniqueId()).stream()
+                .map(name -> name.startsWith("\"") || name.chars().anyMatch(Character::isWhitespace)
+                        ? StringArgumentType.escapeIfRequired(name) : name)
+                .toList();
+    }
     
     /**
      * Teleport to default home (named "home") or first home.
@@ -55,7 +71,7 @@ public class HomeCommand extends BaseEssentialsCommand {
      * Teleport to a specific home.
      */
     @CmdMapping(format = "<name>")
-    public void teleportToHome(@CmdSender Player player, @CmdParam("name") String name) {
+    public void teleportToHome(@CmdSender Player player, @CmdParam(value = "name", suggest = "suggestHomes") String name) {
         if (!config.isHomeEnabled()) {
             messages.send(player, messages.key("essentials.error.feature_disabled"));
             return;

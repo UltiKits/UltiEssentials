@@ -1,5 +1,7 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.service.BanService;
 import com.ultikits.plugins.essentials.utils.MessageText;
@@ -39,17 +41,17 @@ public class BanCommand extends BaseEssentialsCommand {
     @Autowired
     private EssentialsConfig config;
     
-    @CmdMapping(format = "<player>")
     public void ban(@CmdSender CommandSender sender, @CmdParam(value = "player", suggest = "suggestBanPlayers") String playerName) {
         banWithReason(sender, playerName, null);
     }
     
-    @CmdMapping(format = "<player> <reason>")
+    @CmdMapping(format = "<player> <reason...>")
     public void banWithReason(
         @CmdSender CommandSender sender,
         @CmdParam(value = "player", suggest = "suggestBanPlayers") String playerName,
         @CmdParam("reason") String reason
     ) {
+        reason = BanCommand.parseReason(reason);
         OfflinePlayer target = Bukkit.getOfflinePlayer(playerName);
         if (target.getUniqueId() == null && !target.hasPlayedBefore()) {
             messages.send(sender, messages.key("essentials.ban.player_not_found"), Arg.string("player", playerName));
@@ -89,6 +91,26 @@ public class BanCommand extends BaseEssentialsCommand {
         }
     }
     
+    static String parseReason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            return null;
+        }
+        // Greedy arguments retain quotes. Decode only a single fully quoted reason.
+        if (reason.startsWith("\"")) {
+            StringReader reader = new StringReader(reason);
+            try {
+                String quoted = reader.readQuotedString();
+                reader.skipWhitespace();
+                if (!reader.canRead()) {
+                    return quoted;
+                }
+            } catch (CommandSyntaxException ignored) {
+                // An unmatched quote is part of the free-form text.
+            }
+        }
+        return reason;
+    }
+
     @Override
     protected void handleHelp(CommandSender sender) {
         messages.send(sender, messages.key("essentials.help.ban.usage"));

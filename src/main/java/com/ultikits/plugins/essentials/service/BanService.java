@@ -241,7 +241,23 @@ public class BanService {
      * @return what happened: the ban was lifted, there was none, or one survived
      */
     public UnbanResult unbanPlayerByName(String playerName) {
-        return deactivateActiveBans("player_name", playerName, "player name '" + playerName + "'");
+        String subject = "player name '" + playerName + "'";
+        if (normalizeIpAddress(playerName) != null) {
+            // Preserve the existing exact address path for IP-only records.
+            return deactivateActiveBans("player_name", playerName, subject);
+        }
+        // Compare in Java so storage collation cannot hide a case variant or a second identity.
+        List<BanData> matches = activeBansMatching("active", true).stream()
+            .filter(ban -> ban.getPlayerUuid() != null && playerName.equalsIgnoreCase(ban.getPlayerName()))
+            .toList();
+        if (matches.isEmpty()) {
+            return UnbanResult.NOT_BANNED;
+        }
+        String uuid = matches.getFirst().getPlayerUuid();
+        if (matches.stream().anyMatch(ban -> !uuid.equals(ban.getPlayerUuid()))) {
+            return UnbanResult.AMBIGUOUS;
+        }
+        return deactivateActiveBans(matches, "player_uuid", uuid, subject);
     }
     
     /**
@@ -290,7 +306,10 @@ public class BanService {
      * @return what happened: the ban was lifted, there was none, or one survived
      */
     private UnbanResult deactivateActiveBans(String column, String value, String subject) {
-        List<BanData> activeBans = activeBansMatching(column, value);
+        return deactivateActiveBans(activeBansMatching(column, value), column, value, subject);
+    }
+
+    private UnbanResult deactivateActiveBans(List<BanData> activeBans, String column, String value, String subject) {
         if (activeBans.isEmpty()) {
             return UnbanResult.NOT_BANNED;
         }
@@ -312,7 +331,7 @@ public class BanService {
         return UnbanResult.REMOVED;
     }
 
-    private List<BanData> activeBansMatching(String column, String value) {
+    private List<BanData> activeBansMatching(String column, Object value) {
         return banOperator.query()
             .where(column).eq(value)
             .list()
@@ -477,13 +496,14 @@ public class BanService {
      * What an unban did, so the caller can tell a name that was never banned from one whose ban
      * record is still in force.
      * <p>
-     * Three values rather than a boolean because reporting "not banned" for a ban that survived
+     * Reporting "not banned" for a ban that survived
      * tells the operator to stop looking while {@code /banlist} still lists the player and the
      * player is still rejected at login -- the same harm the false success had.
      */
     public enum UnbanResult {
         REMOVED,
         NOT_BANNED,
-        FAILED
+        FAILED,
+        AMBIGUOUS
     }
 }

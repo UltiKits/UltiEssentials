@@ -52,9 +52,11 @@ class HealCommandTest {
     @Test
     void reportsWhenTheNamedPlayerIsOffline(ServerMock server) {
         PlayerMock sender = player(server, "OfflineHealer");
+        PlayerMock similar = player(server, "Steve_2");
 
-        assertThat(sender.performCommand("heal NobodyOnline")).isTrue();
+        assertThat(sender.performCommand("heal Steve")).isTrue();
 
+        assertThat(similar.getHealth()).isEqualTo(5.0);
         new MessageAssertions(messages).assertMessage(sender, messages.key("essentials.error.player_not_found_or_offline"));
     }
 

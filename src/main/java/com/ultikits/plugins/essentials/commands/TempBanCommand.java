@@ -39,7 +39,6 @@ public class TempBanCommand extends BaseEssentialsCommand {
     @Autowired
     private EssentialsConfig config;
     
-    @CmdMapping(format = "<player> <duration>")
     public void tempban(
         @CmdSender CommandSender sender,
         @CmdParam(value = "player", suggest = "suggestBanPlayers") String playerName,
@@ -48,13 +47,14 @@ public class TempBanCommand extends BaseEssentialsCommand {
         tempbanWithReason(sender, playerName, duration, null);
     }
     
-    @CmdMapping(format = "<player> <duration> <reason>")
+    @CmdMapping(format = "<player> <duration> <reason...>")
     public void tempbanWithReason(
         @CmdSender CommandSender sender,
         @CmdParam(value = "player", suggest = "suggestBanPlayers") String playerName,
-        @CmdParam("duration") String duration,
+        @CmdParam(value = "duration", suggest = "suggestDurations") String duration,
         @CmdParam("reason") String reason
     ) {
+        reason = BanCommand.parseReason(reason);
         OfflinePlayer target = Bukkit.getOfflinePlayer(playerName);
         if (target.getUniqueId() == null && !target.hasPlayedBefore()) {
             messages.send(sender, messages.key("essentials.ban.player_not_found"), Arg.string("player", playerName));

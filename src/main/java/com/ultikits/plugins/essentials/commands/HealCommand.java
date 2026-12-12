@@ -36,8 +36,8 @@ public class HealCommand extends BaseEssentialsCommand {
     @CmdMapping(format = "<player>", permission = "ultiessentials.heal.other")
     public void healOtherByName(
             @CmdSender Player sender,
-            @CmdParam("player") String name) {
-        healOther(sender, Bukkit.getPlayer(name));
+            @CmdParam(value = "player", suggest = "suggestVisiblePlayers") String name) {
+        healOther(sender, Bukkit.getPlayerExact(name));
     }
 
     public void healOther(

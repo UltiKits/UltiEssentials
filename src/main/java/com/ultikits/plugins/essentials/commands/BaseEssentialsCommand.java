@@ -63,6 +63,7 @@ public abstract class BaseEssentialsCommand extends BaseCommandExecutor {
         String lowerPrefix = prefix != null ? prefix.toLowerCase() : "";
         return Bukkit.getOnlinePlayers().stream()
                 .filter(online -> HideCommand.canSee(viewer, online))
+                .filter(online -> viewer == null || viewer.equals(online) || viewer.canSee(online))
                 .map(Player::getName)
                 .filter(name -> name.toLowerCase().startsWith(lowerPrefix))
                 .collect(Collectors.toList());
@@ -78,6 +79,10 @@ public abstract class BaseEssentialsCommand extends BaseCommandExecutor {
      * @return the matching names visible to the sender
      */
     protected List<String> suggestBanPlayers(CommandSender sender, String prefix) {
+        return suggestVisiblePlayers(sender, prefix);
+    }
+
+    protected List<String> suggestVisiblePlayers(CommandSender sender, String prefix) {
         return suggestOnlinePlayers(sender instanceof Player ? (Player) sender : null, prefix);
     }
 

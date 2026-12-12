@@ -22,14 +22,14 @@ public class BanIpCommand extends BaseEssentialsCommand {
     @Autowired
     private EssentialsConfig config;
 
-    @CmdMapping(format = "<ip>")
     public void ban(@CmdSender CommandSender sender, @CmdParam("ip") String ip) {
         banWithReason(sender, ip, null);
     }
 
-    @CmdMapping(format = "<ip> <reason>")
+    @CmdMapping(format = "<ip> <reason...>")
     public void banWithReason(@CmdSender CommandSender sender, @CmdParam("ip") String address,
                               @CmdParam("reason") String reason) {
+        reason = BanCommand.parseReason(reason);
         String ip = BanService.normalizeIpAddress(address);
         if (ip == null) {
             messages.send(sender, messages.key("essentials.ipban.invalid"));

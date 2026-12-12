@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.ultikits.plugins.essentials.UltiEssentials;
+import com.ultikits.plugins.essentials.entity.BanData;
 import com.ultikits.plugins.essentials.service.BanService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -36,6 +37,8 @@ import static org.mockito.Mockito.when;
 class BanCompletionTest {
     @Autowired
     private BanService bans;
+    @Autowired
+    private UltiEssentials module;
 
     private CommandDispatcher<CommandSourceStack> dispatcher;
 
@@ -44,7 +47,8 @@ class BanCompletionTest {
         if (server.getWorlds().isEmpty()) {
             server.addSimpleWorld("completion");
         }
-        bans.getActiveBans().forEach(ban -> bans.unbanPlayerByName(ban.getPlayerName()));
+        var store = module.getDataOperator(BanData.class);
+        store.getAll().forEach(ban -> store.delById(ban.getId()));
         var registrar = new PaperCommandsMock();
         registrar.newDispatcher();
         LifecycleEventRunnerMock.INSTANCE.callReloadableRegistrarEvent(LifecycleEvents.COMMANDS,
@@ -92,9 +96,11 @@ class BanCompletionTest {
     @ValueSource(strings = {"ban", "tempban"})
     void playerCompletionPreservesVanishVisibility(String name, ServerMock server) throws CommandSyntaxException {
         PlayerMock viewer = moderator(server, permission(name));
-        onlinePlayers(server);
+        PlayerMock hidden = onlinePlayers(server);
         assertThat(complete(viewer, name + " aL", server)).containsExactly("Alice");
         viewer.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials.hide.see", true);
+        assertThat(complete(viewer, name + " aL", server)).containsExactly("Alice");
+        viewer.showPlayer(server.getPluginManager().getPlugin("UltiTools"), hidden);
         assertThat(complete(viewer, name + " aL", server)).containsExactlyInAnyOrder("Alice", "AlexHidden");
     }
 
@@ -158,6 +164,67 @@ class BanCompletionTest {
             assertThat(complete(sender, "unban aL", server)).isEmpty();
             assertThat(complete(sender, "unban bO", server)).containsExactly("BobBanned");
         }
+    }
+
+    @Test
+    void respectsBukkitVisibility(ServerMock server) {
+        PlayerMock viewer = moderator(server, "ultiessentials.tpa", "ultiessentials.hide.see");
+        PlayerMock alex = server.addPlayer("Alex");
+        viewer.hidePlayer(server.getPluginManager().getPlugin("UltiTools"), alex);
+        assertThat(viewer.canSee(alex)).isFalse();
+        assertThat(complete(viewer, "tpa Al", server)).doesNotContain("Alex");
+    }
+
+    @Test
+    void playerArgumentsRespectVisibilityAndOtherPermissions(ServerMock server) throws CommandSyntaxException {
+        PlayerMock viewer = moderator(server, "ultiessentials.heal.self", "ultiessentials.gamemode.self",
+                "ultiessentials.fly", "ultiessentials.tpa", "ultiessentials.tpahere", "ultiessentials.invsee",
+                "ultiessentials.armorsee", "ultiessentials.endersee");
+        onlinePlayers(server);
+        for (String label : List.of("heal", "feed", "fly", "gm survival")) {
+            assertThat(complete(viewer, label + " aL", server)).as(label).isEmpty();
+        }
+        for (String node : List.of("heal.other", "gamemode.other", "fly.other")) {
+            viewer.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials." + node, true);
+        }
+        for (String label : List.of("heal", "feed", "fly", "gm survival", "tpa", "tpahere", "invsee",
+                "armorsee", "endersee")) {
+            assertThat(complete(viewer, label + " aL", server)).as(label).containsExactly("Alice");
+        }
+    }
+
+    @Test
+    void appliesHomeSuggestions(ServerMock server) throws CommandSyntaxException {
+        PlayerMock viewer = moderator(server, "ultiessentials.home", "ultiessentials.home.nowarmup", "ultiessentials.sethome", "ultiessentials.delhome");
+        var source = source(viewer, server);
+        dispatcher.execute("sethome \"my farm\"", source);
+        Location home = viewer.getLocation();
+        assertThat(viewer.teleport(home.clone().add(8, 0, 0))).isTrue();
+        // The framework filters by the literal prefix, including the opening quote.
+        assertThat(complete(viewer, "home m", server)).doesNotContain("my farm");
+        for (String input : List.of("home ", "delhome \"m")) {
+            var suggestions = dispatcher.getCompletionSuggestions(dispatcher.parse(input, source)).join().getList();
+            String command = suggestions.stream().filter(s -> s.getText().equals("\"my farm\""))
+                    .findFirst().orElseThrow().apply(input);
+            dispatcher.execute(command, source);
+            assertThat(viewer.getLocation()).isEqualTo(home);
+        }
+        assertThat(complete(viewer, "home ", server)).doesNotContain("\"my farm\"");
+    }
+
+    @Test
+    void modesAndOwnedHomesCompleteByPrefix(ServerMock server) throws CommandSyntaxException {
+        PlayerMock viewer = moderator(server, "ultiessentials.gamemode.self", "ultiessentials.home",
+                "ultiessentials.sethome", "ultiessentials.delhome");
+        dispatcher.execute("sethome farm", source(viewer, server));
+        PlayerMock other = server.addPlayer("Other");
+        other.setOp(true);
+        dispatcher.execute("sethome factory", source(other, server));
+        assertThat(complete(viewer, "home f", server)).containsExactly("farm");
+        assertThat(complete(viewer, "delhome f", server)).containsExactly("farm");
+        assertThat(complete(viewer, "gm su", server)).containsExactly("survival");
+        dispatcher.execute("delhome farm", source(viewer, server));
+        assertThat(complete(viewer, "home f", server)).isEmpty();
     }
 
     private List<String> complete(CommandSender sender, String commandLine, ServerMock server) {

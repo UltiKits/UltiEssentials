@@ -169,6 +169,8 @@ class RecallCommandTest {
 
         assertThat(complete("recall trav")).containsExactly("TravelBuddy");
         permit(sender, "ultiessentials.hide.see", true);
+        assertThat(complete("recall trav")).containsExactly("TravelBuddy");
+        sender.showPlayer(framework, target);
         assertThat(complete("recall trav")).containsExactlyInAnyOrder("Traveler", "TravelBuddy");
         assertThat(complete("recall Sta")).isEmpty();
         assertThat(complete("recall Traveler ")).isEmpty();

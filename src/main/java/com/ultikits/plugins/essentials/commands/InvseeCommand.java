@@ -21,8 +21,8 @@ public class InvseeCommand extends BaseEssentialsCommand {
     }
 
     @CmdMapping(format = "<player>")
-    public void invseeByName(@CmdSender Player sender, @CmdParam("player") String name) {
-        invsee(sender, Bukkit.getPlayer(name));
+    public void invseeByName(@CmdSender Player sender, @CmdParam(value = "player", suggest = "suggestVisiblePlayers") String name) {
+        invsee(sender, Bukkit.getPlayerExact(name));
     }
 
     public void invsee(Player sender, Player target) {

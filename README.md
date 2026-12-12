@@ -179,10 +179,12 @@ features:
 
 ### 出生点配置 (`config/spawn.yml`)
 
+On a fresh installation, an empty `spawn.location.world` leaves first joins and respawns to the server, including bed and respawn-anchor destinations. Run `/setspawn` at the desired location to enable `/spawn` and the automatic teleports selected below. Existing files with a world name keep their configured destination, including `0,64,0`. Clear the world name to return to the server’s spawn rules.
+
 ```yaml
 spawn:
   location:
-    world: world           # 出生点世界名
+    world: ""              # Leave empty to use the server’s spawn rules
     x: 0.0
     y: 64.0
     z: 0.0

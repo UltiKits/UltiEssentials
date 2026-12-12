@@ -288,8 +288,9 @@ vanilla ban list — a name unbanned by this plugin's commands may still be bann
 vanilla `/ban`, and `UnbanCommand`/`BanService#isBannedInServerBanList` exist specifically to
 report that distinction rather than a false "not banned anywhere".
 Ban reasons consume the remaining text. Double quotes around a reason are optional.
-The three name-ban commands use UltiTools-API 7.1.0 completion providers. If there are no
-matching candidates, no suggestions are shown to players or the server console.
+The three name-ban commands use UltiTools-API 7.1.0 completion providers. If no active
+player ban matches, `/unban` offers no ban candidates to players or the server console.
+The framework may still suggest `help`.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|

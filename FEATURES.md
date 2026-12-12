@@ -279,11 +279,13 @@ and kicks every connection sharing the canonical address. No address completion 
 also deactivates legacy combined UUID/IP records as a whole; independent UUID bans remain. Both use
 the existing broadcast switches (announcements contain the IP); vanilla IP bans remain independent.
 
-`BanCommand`/`UnbanCommand`/`BanListCommand`/`TempBanCommand` (gated by `features.ban.enabled`,
-backed by `BanService` and the persisted `BanData` entity — see `## Data Persistence`) and
+When `features.ban.enabled` is off, `/ban`, `/tempban`, and `/banip` cannot create new bans,
+and UltiEssentials stops enforcing its bans at login. Staff can still list existing bans
+with `/banlist` and lift them with `/unban` or `/unbanip`.
+
 `WhitelistCommand` (gated by `features.whitelist.enabled`, backed directly by Bukkit's own
 `OfflinePlayer#setWhitelisted`/`Bukkit#setWhitelist`, no plugin-owned persistence of its own).
-`BanListener` enforces bans at login. `banPlayer`/`unbanPlayerByName` never touch the server's own
+`banPlayer`/`unbanPlayerByName` never touch the server's own
 vanilla ban list — a name unbanned by this plugin's commands may still be banned by a separate
 vanilla `/ban`, and `UnbanCommand`/`BanService#isBannedInServerBanList` exist specifically to
 report that distinction rather than a false "not banned anywhere".

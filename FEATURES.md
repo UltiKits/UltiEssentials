@@ -404,12 +404,11 @@ that plugin is disabled — but the *hook* runs there too: `UltiTools#onDisable`
 `PluginManager#close()`, which calls `unregister()` and so `unregisterSelf()` on every loaded module
 (`close()` isolates a module whose hook throws, so a failure here cannot skip another module's
 unregistration or the framework's own config save). The visible consequence of that is one file:
-`NamePrefixService#shutdown` empties teams on the server's main scoreboard, which Bukkit persists to
-`world/data/scoreboard.dat`, so a clean stop now writes entries out of that file that it previously
-left in. Players get their prefix back about a second after rejoining, from the same update task.
-`shutdown()` empties each `up_` team but does not unregister it, on unload as on reload. That is a
-deliberate carry-over, not an oversight: the method is shared with `/ul reload`, where the team is
-needed again moments later, and a re-installed module finds and reuses the existing team rather than
+`NamePrefixService#shutdown` removes only the entries the service added to the main scoreboard.
+Bukkit persists the remaining members in `world/data/scoreboard.dat` on a clean stop.
+Players get their prefix back about a second after rejoining, from the same update task.
+On reload and unload, the service leaves each team registered. In the usual case where
+no other entries share the team, the next update reuses the empty team instead of
 registering a new one. The cost is that after an uninstall the server keeps one registered, empty
 `up_<first 8 characters of the player UUID>` team per player who was online while the module ran,
 until someone runs the vanilla `team remove` on it. The changelog says so in both languages.

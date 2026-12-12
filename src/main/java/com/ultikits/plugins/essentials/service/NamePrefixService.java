@@ -58,8 +58,13 @@ public class NamePrefixService {
     // Players whose prefix update is currently failing, so the update task logs each failure once.
     private final RepeatedFailureFilter<UUID> updateFailures = new RepeatedFailureFilter<>();
 
-    // Player teams
-    private final Map<UUID, Team> playerTeams = new HashMap<>();
+    private record Membership(Team team, String entry) {
+        void remove() {
+            team.removeEntry(entry);
+        }
+    }
+
+    private final Map<UUID, Membership> playerTeams = new HashMap<>();
 
     /**
      * Initializes the name prefix service.
@@ -112,8 +117,8 @@ public class NamePrefixService {
             // vanilla team command) it throws on every use, and the next update must look the team up
             // again or register a new one. A still-registered team is kept, because quit and shutdown
             // need it to remove the entry an earlier step of this update may already have added.
-            Team cached = playerTeams.get(uuid);
-            if (cached != null && isStale(uuid, cached)) {
+            Membership cached = playerTeams.get(uuid);
+            if (cached != null && isStale(uuid, cached.team())) {
                 playerTeams.remove(uuid);
             }
             if (updateFailures.firstFailure(uuid)) {
@@ -139,19 +144,20 @@ public class NamePrefixService {
         UUID uuid = player.getUniqueId();
 
         // Get or create team
-        Team team = playerTeams.get(uuid);
+        Membership cached = playerTeams.get(uuid);
+        Team team = cached == null ? null : cached.team();
         if (team == null) {
             String teamName = teamNameFor(uuid);
             team = scoreboard.getTeam(teamName);
             if (team == null) {
                 team = scoreboard.registerNewTeam(teamName);
             }
-            playerTeams.put(uuid, team);
         }
 
         // Add player to team
         if (!team.hasEntry(player.getName())) {
             team.addEntry(player.getName());
+            playerTeams.put(uuid, new Membership(team, player.getName()));
         }
 
         // Set prefix
@@ -196,11 +202,9 @@ public class NamePrefixService {
     public void removePlayer(Player player) {
         UUID uuid = player.getUniqueId();
         updateFailures.forget(uuid);
-        Team team = playerTeams.remove(uuid);
-
-        if (team != null) {
-            team.removeEntry(player.getName());
-            // Don't unregister team, just remove entry
+        Membership membership = playerTeams.remove(uuid);
+        if (membership != null) {
+            membership.remove();
         }
     }
 
@@ -227,16 +231,12 @@ public class NamePrefixService {
             updateTask = null;
         }
 
-        // Clean up teams, one at a time: a team that can no longer be cleared (for example removed with
-        // the vanilla team command) must not keep the others populated.
-        for (Map.Entry<UUID, Team> recorded : playerTeams.entrySet()) {
+        // A removed team must not prevent cleanup of the remaining players.
+        for (Map.Entry<UUID, Membership> recorded : playerTeams.entrySet()) {
             try {
-                Team team = recorded.getValue();
-                for (String entry : team.getEntries()) {
-                    team.removeEntry(entry);
-                }
+                recorded.getValue().remove();
             } catch (RuntimeException e) {
-                // Name the player when they are online; only the UUID is known otherwise.
+                // Name the player when they are online; use the UUID otherwise.
                 Player player = Bukkit.getPlayer(recorded.getKey());
                 Object who = player != null ? player.getName() : recorded.getKey();
                 failureLog.error(MessageText.fallback(messages, "essentials.log.name_prefix_clear_failed", Arg.string("player", String.valueOf(who))), e);

@@ -25,6 +25,7 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -45,7 +46,7 @@ import static org.mockito.Mockito.when;
 /**
  * Same defect class as {@link ScoreboardServiceUpdateLoopIsolationTest}, for
  * {@link NamePrefixService}: its repeating task updates every online player, and its
- * {@code shutdown()} clears every recorded team. One player whose prefix cannot be applied, or one
+ * {@code shutdown()} removes each recorded entry. One player whose prefix cannot be applied, or one
  * team that can no longer be cleared (for example removed with the vanilla {@code team remove}
  * command), must not stop the others. A repeating failure is logged once until that player succeeds
  * again, and {@code removePlayer} (quit) forgets it.
@@ -213,11 +214,23 @@ class NamePrefixServiceUpdateLoopIsolationTest {
     }
 
     @Test
+    void reloadKeepsOtherEntries() {
+        runUpdate();
+        lenient().when(firstTeam.getEntries()).thenReturn(Set.of("First", "Other"));
+        first.disconnect();
+
+        withTestScoreboard(service::reload);
+
+        verify(firstTeam).removeEntry("First");
+        verify(firstTeam, times(0)).removeEntry("Other");
+    }
+
+    @Test
     @DisplayName("shutdown still clears the next team when one team can no longer be cleared")
     void shutdownIsolatesEachTeam() {
         runUpdate();
         IllegalStateException unregistered = new IllegalStateException("Unregistered scoreboard component");
-        doThrow(unregistered).when(firstTeam).getEntries();
+        doThrow(unregistered).when(firstTeam).removeEntry("First");
 
         assertThatCode(service::shutdown).doesNotThrowAnyException();
 
@@ -226,11 +239,11 @@ class NamePrefixServiceUpdateLoopIsolationTest {
     }
 
     @Test
-    @DisplayName("shutdown names a player who is offline by UUID, since no name is at hand")
+    @DisplayName("shutdown names a player who is offline by UUID")
     void shutdownNamesOfflinePlayerByUuid() {
         runUpdate();
         IllegalStateException unregistered = new IllegalStateException("Unregistered scoreboard component");
-        doThrow(unregistered).when(firstTeam).getEntries();
+        doThrow(unregistered).when(firstTeam).removeEntry("First");
         UUID firstId = first.getUniqueId();
         first.disconnect();
 

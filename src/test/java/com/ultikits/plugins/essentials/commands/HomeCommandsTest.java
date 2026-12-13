@@ -1,5 +1,6 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.utils.CancelTeleports;
 import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.entity.HomeData;
@@ -197,5 +198,15 @@ class HomeCommandsTest {
 
     private void expect(String key, Arg... args) {
         new MessageAssertions(messages).assertMessage(player, messages.key(key), args);
+    }
+
+    @Test
+    void rejectedHomeReportsFailure() {
+        assertThat(homes.setHome(player, "home")).isEqualTo(HomeService.SetHomeResult.CREATED);
+        assertThat(player.teleport(elsewhere)).isTrue();
+        try (var ignored = new CancelTeleports()) {
+            run("home");
+        }
+        expect("essentials.teleport.failed");
     }
 }

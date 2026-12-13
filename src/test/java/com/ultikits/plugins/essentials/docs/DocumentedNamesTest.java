@@ -23,6 +23,47 @@ class DocumentedNamesTest {
     }
 
     @Test
+    void sharedUuidPrefixCheckIsAJoinVariant() throws Exception {
+        String feature = "ultiessentials.nameprefix.on-join";
+        assertThat(read("FEATURES.md")).contains("| " + feature + " |");
+        String row = read("UAT-CHECKLIST.md").lines()
+                .filter(line -> line.contains(".shared-uuid-prefix |")).findFirst().orElseThrow();
+        assertThat(row).startsWith("| " + feature + ".");
+    }
+
+    @Test
+    void teleportDefaultsAndGrants() throws Exception {
+        String readme = read("README.md");
+        for (String node : new String[]{"ultiessentials.back", "ultiessentials.spawn.teleport",
+                "ultiessentials.lobby.teleport", "ultiessentials.wild"}) {
+            String row = readme.lines().filter(line -> line.startsWith("| `" + node + "` |"))
+                    .findFirst().orElseThrow();
+            assertThat(row).endsWith("| OP |");
+            assertThat(readme).contains("lp group default permission set " + node + " true");
+        }
+    }
+
+    @Test
+    @DisplayName("Staff recall documents the UltiMail conflict and the scope of the feature switch (#112)")
+    void staffRecallOwnershipIsDocumented() throws Exception {
+        String recall = read("README.md").split("### Staff recall", 2)[1].split("\n##", 2)[0];
+        assertThat(recall).contains("UltiEssentials 3.0.0", "UltiMail 3.0.0", "UltiTools-API 7.1.0",
+                "The first module to register wins and the other recall command fails to register",
+                "If UltiMail loads first, `/recall` can act on notifications",
+                "`/mail recall`", "`features.recall.enabled`", "does not release `/recall`");
+        for (String file : new String[]{"README.md", "FEATURES.md", "UAT-CHECKLIST.md"}) {
+            String guidance = read(file).lines().filter(line -> line.contains("`/mail recall`")).findFirst().orElseThrow();
+            assertThat(guidance).as(file).contains("without registering `/recall`", "`/inbox recall`", "`/callback`");
+        }
+        String check = read("UAT-CHECKLIST.md").lines()
+                .filter(line -> line.startsWith("| ultiessentials.recall.summon.ultimail |")).findFirst().orElseThrow();
+        assertThat(check).contains("loadAfter: [UltiMail]", "startup log", "blocked");
+        String chinese = recall.lines().filter(line -> line.startsWith("**UltiMail 兼容性")).findFirst().orElse("");
+        assertThat(chinese).contains("UltiMail 3.0.0", "`/mail recall`", "不注册独立的 `/recall`",
+                "发送通知", "不会释放 `/recall`");
+    }
+
+    @Test
     @DisplayName("The scheduled command list is named by its full key, features.scheduled-commands.commands (#42)")
     void scheduledCommandListIsNamedByItsFullKey() throws Exception {
         Pattern bare = Pattern.compile("(?<![.\\w])`scheduled-commands\\.commands`");

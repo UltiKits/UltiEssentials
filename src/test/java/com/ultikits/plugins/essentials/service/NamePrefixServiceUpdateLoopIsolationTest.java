@@ -41,6 +41,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -86,8 +87,8 @@ class NamePrefixServiceUpdateLoopIsolationTest {
         firstTeam = teamFor("First");
         secondTeam = teamFor("Second");
         teams = new HashMap<>();
-        teams.put("up_10000000", firstTeam);
-        teams.put("up_20000000", secondTeam);
+        teams.put("up_" + first.getUniqueId(), firstTeam);
+        teams.put("up_" + second.getUniqueId(), secondTeam);
         Scoreboard mainScoreboard = mock(Scoreboard.class);
         lenient().when(mainScoreboard.getTeam(anyString())).thenAnswer(inv -> teams.get(inv.<String>getArgument(0)));
         manager = mock(ScoreboardManager.class);
@@ -146,12 +147,12 @@ class NamePrefixServiceUpdateLoopIsolationTest {
     }
 
     @Test
-    @DisplayName("a team removed with the Bukkit API between updates is re-resolved, so the prefix comes back")
+    @DisplayName("removal during an update logs the failure and recovery on the next refresh")
     void removedTeamIsResolvedAgain() {
         runUpdate();
         verify(firstTeam).prefix(PREFIX);
         UUID firstId = first.getUniqueId();
-        String teamName = "up_" + firstId.toString().substring(0, 8);
+        String teamName = "up_" + firstId;
         IllegalStateException unregistered = new IllegalStateException("Unregistered scoreboard component");
         // Removal during the update can still fail after the scoreboard lookup.
         when(firstTeam.hasEntry(anyString())).thenAnswer(call -> {
@@ -180,6 +181,7 @@ class NamePrefixServiceUpdateLoopIsolationTest {
         verify(replacement).addEntry("First");
         verify(replacement).prefix(PREFIX);
         verify(replacement).suffix(Component.empty());
+        verifyNoInteractions(failureLog);
         verify(firstTeam).prefix(PREFIX);
         service.removePlayer(first);
         verify(replacement).removeEntry("First");

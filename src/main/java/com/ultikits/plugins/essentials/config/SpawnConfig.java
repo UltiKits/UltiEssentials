@@ -21,7 +21,7 @@ public class SpawnConfig extends AbstractConfigEntity {
             "spawn.location.z", "spawn.location.yaw", "spawn.location.pitch"};
 
     @ConfigEntry(path = "spawn.location.world", comment = "{essentials.config.spawn.spawn.location.world}")
-    private String world = "world";
+    private String world = ""; // Existing named worlds remain configured, even at 0,64,0.
 
     @ConfigEntry(path = "spawn.location.x", comment = "{essentials.config.spawn.spawn.location.x}")
     private double x = 0.0;
@@ -64,7 +64,7 @@ public class SpawnConfig extends AbstractConfigEntity {
      */
     public Location getSpawnLocation() {
         return new Location(
-                Bukkit.getWorld(world),
+                world == null || world.isEmpty() ? null : Bukkit.getWorld(world),
                 x, y, z, (float) yaw, (float) pitch
         );
     }

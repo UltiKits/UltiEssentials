@@ -132,7 +132,8 @@ public class EssentialsConfig extends AbstractConfigEntity {
     private int warpTeleportWarmup = 3;
 
     // ============ Ban 封禁系统 ============
-    @ConfigEntry(path = "features.ban.enabled", comment = "{essentials.config.essentials.features.ban.enabled}")
+    @ConfigEntry(path = "features.ban.enabled", comment = "{essentials.config.essentials.features.ban.enabled}",
+            previousComments = {"Enable the ban system", "启用封禁系统"})
     private boolean banEnabled = true;
 
     @ConfigEntry(path = "features.ban.broadcast-ban", comment = "{essentials.config.essentials.features.ban.broadcast-ban}")

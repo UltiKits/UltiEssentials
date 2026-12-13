@@ -1,5 +1,6 @@
 package com.ultikits.plugins.essentials.service;
 
+import com.ultikits.plugins.essentials.utils.CancelTeleports;
 import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.enums.TeleportResult;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -171,5 +172,27 @@ class TeleportServiceTest {
     private void assertMessage(String suffix, Arg... args) {
         new MessageAssertions(messages).assertMessage(player, messages.key("essentials.teleport." + suffix), args);
         assertThat(player.nextComponentMessage()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void rejectedTeleportSkipsSuccessAndClearsPendingState(int seconds) {
+        List<Player> completed = new ArrayList<>();
+        List<Player> cancelled = new ArrayList<>();
+        try (var ignored = new CancelTeleports()) {
+            var result = service.teleport(player, destination, seconds, false, completed::add, cancelled::add);
+            if (seconds == 0) {
+                assertThat(result).isEqualTo(TeleportResult.CANCELLED);
+            } else {
+                time.advanceTicks(1);
+                assertMessage("warmup", Arg.number("seconds", 1));
+                time.advanceTicks(20);
+                assertMessage("failed");
+            }
+        }
+        assertThat(completed).isEmpty();
+        assertThat(cancelled).containsExactly(player);
+        assertThat(player.getLocation()).isEqualTo(start);
+        assertThat(isPending()).isFalse();
     }
 }

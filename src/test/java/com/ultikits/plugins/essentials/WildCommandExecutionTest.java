@@ -1,5 +1,6 @@
 package com.ultikits.plugins.essentials;
 
+import com.ultikits.plugins.essentials.utils.CancelTeleports;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -12,6 +13,10 @@ import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockSupport;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
@@ -21,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.block.BlockMock;
@@ -35,6 +41,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @UltiToolsTest(value = UltiEssentials.class, config = {
         @ConfigOverride(module = UltiEssentials.class, entity = EssentialsConfig.class,
@@ -72,6 +80,58 @@ class WildCommandExecutionTest {
         config.setWildMinRange(100);
         config.setWildMaxRange(200);
         players.stream().filter(PlayerMock::isOnline).forEach(PlayerMock::disconnect);
+    }
+
+    @Test
+    void rejectsOutsideCandidatesBeforeLoadingChunks() {
+        PlayerMock player = player("Border");
+        world.getWorldBorder().setSize(20);
+
+        start(player);
+
+        assertThat(world.loads).isEmpty();
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsBlockCentersBeyondAFractionalBorder(boolean shrinkDuringLoad) throws Exception {
+        PlayerMock player = player("Fractional");
+        // Force the same candidate block (100, 0) for every angle and retry.
+        config.setWildMinRange(0);
+        config.setWildMaxRange(1);
+        Location origin = new Location(world, 100.125, 64, 0.5);
+        player.setLocation(origin);
+        var border = world.getWorldBorder();
+        border.setCenter(0, 0);
+        border.setSize(shrinkDuringLoad ? 6000 : 200.5);
+
+        start(player);
+        if (shrinkDuringLoad) {
+            assertThat(world.loads).hasSize(1);
+            border.setSize(200.5);
+            completeOffThread(0);
+            time.advanceTicks(1);
+        }
+
+        // The east edge at 100.25 includes block X=100 but excludes X=100.5.
+        assertThat(world.loads).hasSize(shrinkDuringLoad ? 1 : 0);
+        assertThat(player.getLocation()).isEqualTo(origin);
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
+    }
+
+    @Test
+    void rechecksTheBorderAfterLoadingTheChunk() throws Exception {
+        PlayerMock player = player("Shrinking");
+        Location origin = player.getLocation();
+        start(player);
+        world.getWorldBorder().setSize(20);
+        completeOffThread(0);
+        time.advanceTicks(1);
+
+        assertThat(player.getLocation()).isEqualTo(origin);
+        assertThat(world.loads).hasSize(1);
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
     }
 
     @Test
@@ -163,6 +223,37 @@ class WildCommandExecutionTest {
         assertThat(world.loads).hasSize(10);
         assertThat(world.heightReads).hasSize(10).containsOnly(true);
         assertThat(player.getLocation()).isEqualTo(origin);
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Material.class, names = {"MAGMA_BLOCK", "CAMPFIRE", "SOUL_CAMPFIRE", "OAK_FENCE_GATE"})
+    void netherSkipsTheRoofAndUnsafeLedges(Material ledge) throws Exception {
+        world.ledge = ledge;
+        PlayerMock player = player("Explorer");
+        world.setEnvironment(World.Environment.NETHER);
+        start(player);
+        completeOffThread(0);
+        time.advanceTicks(1);
+
+        assertThat(player.getLocation().getBlockY()).isEqualTo(71);
+        assertThat(world.loads).hasSize(1);
+    }
+
+    @Test
+    void netherWithoutClearanceRefusesAfterTenAttempts() throws Exception {
+        PlayerMock player = player("Explorer");
+        Location origin = player.getLocation();
+        world.setEnvironment(World.Environment.NETHER);
+        world.sealed = true;
+        start(player);
+        for (int attempt = 0; attempt < 10; attempt++) {
+            completeOffThread(attempt);
+            time.advanceTicks(1);
+            assertThat(player.getLocation()).isEqualTo(origin);
+        }
+
+        assertThat(world.loads).hasSize(10);
         new MessageAssertions(messages).assertMessage(player, messages.key("essentials.wild.no_safe_location"));
     }
 
@@ -304,6 +395,27 @@ class WildCommandExecutionTest {
         private int synchronousChunks;
         private int blockReads;
         private UnsafeColumn unsafe;
+        private boolean sealed;
+        private Material ledge = Material.MAGMA_BLOCK;
+
+        // MockBukkit does not implement face support. Campfires and open gates lack a full top face.
+        private BlockMock floor(Material type, boolean fullTop) {
+            BlockMock block = mock(BlockMock.class);
+            BlockData data = mock(BlockData.class);
+            when(block.getType()).thenReturn(type);
+            when(block.getBlockData()).thenReturn(data);
+            when(data.isFaceSturdy(BlockFace.UP, BlockSupport.FULL)).thenReturn(fullTop);
+            return block;
+        }
+
+        DeferredWorld() {
+            super(Material.GRASS_BLOCK, 256, 4);
+        }
+
+        @Override
+        public int getLogicalHeight() {
+            return hasCeiling() ? 128 : super.getLogicalHeight();
+        }
 
         @Override
         public CompletableFuture<Chunk> getChunkAtAsync(int chunkX, int chunkZ, boolean generate, boolean urgent) {
@@ -322,12 +434,30 @@ class WildCommandExecutionTest {
         @Override
         public BlockMock getBlockAt(int blockX, int blockY, int blockZ) {
             blockReads++;
-            return super.getBlockAt(blockX, blockY, blockZ);
+            BlockMock block = super.getBlockAt(blockX, blockY, blockZ);
+            if (hasCeiling()) {
+                if (blockY == 80) {
+                    return floor(ledge, ledge == Material.MAGMA_BLOCK);
+                }
+                if (blockY == 70 && !sealed) {
+                    return floor(Material.NETHERRACK, true);
+                }
+                block.setType(switch (blockY) {
+                    case 127 -> Material.BEDROCK;
+                    case 100, 98, 90 -> Material.NETHERRACK;
+                    case 101, 92 -> Material.LAVA;
+                    default -> blockY <= 70 || (sealed && blockY < 80) ? Material.NETHERRACK : Material.AIR;
+                });
+            }
+            return block;
         }
 
         @Override
         public int getHighestBlockYAt(int blockX, int blockZ) {
             heightReads.add(Bukkit.isPrimaryThread());
+            if (hasCeiling()) {
+                return 127;
+            }
             if (unsafe == null) {
                 return super.getHighestBlockYAt(blockX, blockZ);
             }
@@ -337,5 +467,17 @@ class WildCommandExecutionTest {
             super.getBlockAt(blockX, floor + 2, blockZ).setType(unsafe.head());
             return floor;
         }
+    }
+
+    @Test
+    void rejectedWildReportsFailureWithoutRetrying() throws Exception {
+        PlayerMock player = player("Rejected");
+        start(player);
+        try (var ignored = new CancelTeleports()) {
+            completeOffThread(0);
+            time.advanceTicks(1);
+        }
+        assertThat(world.loads).hasSize(1);
+        new MessageAssertions(messages).assertMessage(player, messages.key("essentials.teleport.failed"));
     }
 }

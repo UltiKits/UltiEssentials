@@ -85,16 +85,11 @@ class BanCommandsTest {
         List.copyOf(server.getOnlinePlayers()).stream().map(PlayerMock.class::cast).forEach(PlayerMock::disconnect);
     }
 
-    @Test
-    void doubleQuotesMakeTheMultiwordReasonASingleArgument() throws CommandSyntaxException {
+    @ParameterizedTest
+    @ValueSource(strings = {"griefing twice", "\"griefing twice\""})
+    void acceptsQuotedAndUnquotedReasons(String reason) throws CommandSyntaxException {
         PlayerMock target = server.addPlayer("QuotedTarget");
-        run("ban QuotedTarget griefing twice");
-        assertThat(bans.getBanHistory(target.getUniqueId())).isEmpty();
-        assertThat(target.isOnline()).isTrue();
-        drain(issuer);
-        drain(witness);
-
-        run("ban QuotedTarget \"griefing twice\"");
+        run("eban QuotedTarget " + reason);
 
         assertStoredBan(target.getUniqueId(), "griefing twice", issuer.getUniqueId().toString(), issuer.getName());
         assertThat(target.isOnline()).isFalse();
@@ -103,6 +98,7 @@ class BanCommandsTest {
 
     @Test
     void omittedReasonUsesTheDefaultAndAnnouncesIt() throws CommandSyntaxException {
+        server.addPlayer("DefaultTarget").disconnect();
         UUID targetId = server.getOfflinePlayer("DefaultTarget").getUniqueId();
         run("ban DefaultTarget");
 
@@ -113,6 +109,7 @@ class BanCommandsTest {
 
     @Test
     void consoleRecordsTheReasonAndLocalizedOperatorWithoutAUuid() throws CommandSyntaxException {
+        server.addPlayer("ConsoleTarget").disconnect();
         UUID targetId = server.getOfflinePlayer("ConsoleTarget").getUniqueId();
         execute("ban ConsoleTarget griefing", server.getConsoleSender());
 
@@ -121,6 +118,7 @@ class BanCommandsTest {
 
     @Test
     void alreadyBannedDoesNotReplaceTheStoredRecordOrBroadcast() throws CommandSyntaxException {
+        server.addPlayer("BannedTarget").disconnect();
         UUID targetId = seedBan("BannedTarget", "original");
         var original = bans.getActiveBan(targetId);
 
@@ -157,6 +155,28 @@ class BanCommandsTest {
         assertThat(lines).filteredOn(text -> text.stripLeading().startsWith("Reason:"))
                 .containsExactlyElementsOf(page.stream().map(ban -> "  Reason: " + ban.getReason()).toList());
         assertThat(lines).contains("Total: 12 active bans", "Use /banlist <page> to see more");
+    }
+
+    @Test
+    void ambiguousUnbanExplainsWhyNoRecordsChanged() throws CommandSyntaxException {
+        for (String name : List.of("Steve", "STEVE")) {
+            assertThat(bans.banPlayer(UUID.randomUUID(), name, "test", null, "Console"))
+                    .isEqualTo(BanService.BanResult.SUCCESS);
+        }
+        run("unban Steve");
+        assertThat(drain(issuer)).containsExactly("Multiple players match Steve. No bans were changed.");
+        assertThat(bans.getActiveBans()).hasSize(2);
+        assertThat(witness.nextComponentMessage()).isNull();
+    }
+
+    @Test
+    void unbanAcceptsDifferentCapitalization() throws CommandSyntaxException {
+        server.addPlayer("Steve").disconnect();
+        UUID target = server.getOfflinePlayer("Steve").getUniqueId();
+        run("eban Steve");
+        assertThat(bans.getActiveBan(target)).isNotNull();
+        run("unban steve");
+        assertThat(bans.getActiveBan(target)).isNull();
     }
 
     @Test

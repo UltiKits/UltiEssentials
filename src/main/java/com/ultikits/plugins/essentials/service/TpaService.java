@@ -90,9 +90,7 @@ public class TpaService {
             return TpaResult.SELF_REQUEST;
         }
 
-        // Check cross-world
-        if (!config.isTpaAllowCrossWorld() &&
-            !sender.getWorld().equals(target.getWorld())) {
+        if (isCrossWorldBlocked(sender, target)) {
             return TpaResult.CROSS_WORLD_DISABLED;
         }
 
@@ -129,6 +127,10 @@ public class TpaService {
         return TpaResult.SENT;
     }
 
+    private boolean isCrossWorldBlocked(Player sender, Player target) {
+        return !config.isTpaAllowCrossWorld() && !sender.getWorld().equals(target.getWorld());
+    }
+
     /**
      * Accepts a pending TPA request.
      *
@@ -150,18 +152,19 @@ public class TpaService {
             cancelRequest(target.getUniqueId());
             return TpaResult.SENDER_OFFLINE;
         }
-
-        // Perform teleport based on type
-        if (request.getType() == TpaType.TPA) {
-            // Sender teleports to target
-            OwnTeleports.teleport(sender, target.getLocation());
-            messages.send(sender, messages.key("essentials.teleport.success"));
-        } else {
-            // Target teleports to sender
-            OwnTeleports.teleport(target, sender.getLocation());
-            messages.send(target, messages.key("essentials.teleport.success"));
+        if (isCrossWorldBlocked(sender, target)) {
+            return TpaResult.CROSS_WORLD_DISABLED;
         }
 
+        boolean toTarget = request.getType() == TpaType.TPA;
+        Player moving = toTarget ? sender : target;
+        Player destination = toTarget ? target : sender;
+        if (!OwnTeleports.teleport(moving, destination.getLocation())) {
+            // Keep the original request and its timeout so the target can retry.
+            messages.send(sender, messages.key("essentials.teleport.failed"));
+            return TpaResult.TELEPORT_FAILED;
+        }
+        messages.send(moving, messages.key("essentials.teleport.success"));
         cancelRequest(target.getUniqueId());
         return TpaResult.ACCEPTED;
     }
@@ -319,7 +322,8 @@ public class TpaService {
         SENDER_OFFLINE,
         ON_COOLDOWN,
         CROSS_WORLD_DISABLED,
-        DISABLED
+        DISABLED,
+        TELEPORT_FAILED
     }
 
     /**

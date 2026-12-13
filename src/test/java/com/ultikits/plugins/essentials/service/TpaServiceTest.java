@@ -7,6 +7,7 @@ import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.service.TpaService.TpaResult;
 import com.ultikits.plugins.essentials.service.TpaService.TpaRequest;
 import com.ultikits.plugins.essentials.service.TpaService.TpaType;
+import com.ultikits.plugins.essentials.utils.CancelTeleports;
 import com.ultikits.plugins.essentials.utils.EssentialsTestHelper;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -173,6 +174,24 @@ class TpaServiceTest {
     }
 
     @Test
+    void crossWorldRefusalKeepsTheOriginalExpiry() {
+        TestTime time = new TestTime(server);
+        config.setTpaAllowCrossWorld(false);
+        assertThat(tpaService.sendTpaRequest(sender, target)).isEqualTo(TpaResult.SENT);
+        time.advanceTicks(99);
+        target.setLocation(new Location(server.addSimpleWorld("remote_" + server.getWorlds().size()), 0, 64, 0));
+
+        assertThat(tpaService.acceptRequest(target)).isEqualTo(TpaResult.CROSS_WORLD_DISABLED);
+        assertThat(tpaService.getRequest(target.getUniqueId())).isNotNull();
+
+        time.advanceTicks(1);
+        assertThat(tpaService.getRequest(target.getUniqueId())).isNull();
+        MessageAssertions replies = new MessageAssertions(messages);
+        replies.assertMessage(sender, messages.key("essentials.tpa.expired"));
+        replies.assertMessage(target, messages.key("essentials.tpa.expired"));
+    }
+
+    @Test
     void aDisabledAcceptCannotMoveEitherPlayer() {
         Location original = sender.getLocation();
         assertThat(tpaService.sendTpaRequest(sender, target)).isEqualTo(TpaResult.SENT);
@@ -249,6 +268,26 @@ class TpaServiceTest {
 
             assertThat(result).isEqualTo(TpaResult.NO_REQUEST);
         }
+    }
+
+    @Test
+    void rejectedAcceptanceStillExpiresAtTheOriginalDeadline() {
+        TestTime time = new TestTime(server);
+        assertThat(tpaService.sendTpaRequest(sender, target)).isEqualTo(TpaResult.SENT);
+        time.advanceTicks(80);
+        try (var ignored = new CancelTeleports()) {
+            assertThat(tpaService.acceptRequest(target)).isEqualTo(TpaResult.TELEPORT_FAILED);
+        }
+        MessageAssertions replies = new MessageAssertions(messages);
+        replies.assertMessage(sender, messages.key("essentials.teleport.failed"));
+        time.advanceTicks(19);
+        assertThat(tpaService.getRequest(target.getUniqueId())).isNotNull();
+
+        time.advanceTicks(1);
+        assertThat(tpaService.getRequest(target.getUniqueId())).isNull();
+        replies.assertMessage(sender, messages.key("essentials.tpa.expired"));
+        replies.assertMessage(target, messages.key("essentials.tpa.expired"));
+        assertThat(tpaService.acceptRequest(target)).isEqualTo(TpaResult.NO_REQUEST);
     }
 
     @Test
@@ -422,6 +461,6 @@ class TpaServiceTest {
         assertThat(TpaType.values()).containsExactly(TpaType.TPA, TpaType.TPA_HERE);
         assertThat(TpaResult.values()).containsExactly(TpaResult.SENT, TpaResult.ACCEPTED, TpaResult.DENIED,
                 TpaResult.NO_REQUEST, TpaResult.SELF_REQUEST, TpaResult.TARGET_BUSY, TpaResult.SENDER_OFFLINE,
-                TpaResult.ON_COOLDOWN, TpaResult.CROSS_WORLD_DISABLED, TpaResult.DISABLED);
+                TpaResult.ON_COOLDOWN, TpaResult.CROSS_WORLD_DISABLED, TpaResult.DISABLED, TpaResult.TELEPORT_FAILED);
     }
 }

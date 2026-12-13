@@ -95,7 +95,7 @@ rather than an error:
    `UltiEssentials.java` — exactly the case the anchor exists to exclude.
 
 **Positive control:** the line-start form returns `@CmdExecutor` = 42 (classes), `@CmdMapping` =
-62 (formats), `@EventListener` = 12 (classes — 11 in `listener/`, 1 in `commands/BackCommand.java`
+59 (formats), `@EventListener` = 12 (classes — 11 in `listener/`, 1 in `commands/BackCommand.java`
 which is simultaneously a command executor and an event listener), `@EventHandler` = 23 (handler
 methods across those 12 classes; `JoinQuitListener#hideVanishedPlayers` became the 22nd with
 UltiKits/UltiEssentials#32 and `PlayerQuitListener#closeEnderChestViewers` the 23rd with
@@ -106,14 +106,14 @@ confirmed by reading `WhitelistCommand.java` directly (6 `@CmdMapping` sites: `a
 module) and `ChestLockListener.java` (7 `@EventHandler` sites: `onPlayerInteract`, `onBlockBreak`,
 `onEntityExplode`, `onBlockExplode`, `onPistonExtend`, `onPistonRetract`, `onInventoryMove` — the
 largest single-class handler count). `ultiessentials.whitelist.add` (`WhitelistCommand#add`) is
-this module's standing positive control for the command-row count: 62 `@CmdMapping` sites, each the
-Source of exactly one `command`-Kind row below, checked by identity, not merely by count — a table that
-reports 42 (classes) instead of 62 (formats) is wrong. There are 63 `command` rows: the extra row,
-`ultiessentials.home.set-named.outcome-verified`,
-is a second row on `/sethome <name>` whose Source is `HomeService#setHome`, not a mapping (re-measured
-when the `@EventHandler` count above was updated; the earlier figure of 57 rows predates that row).
+this module's standing positive control for the command-row count: 59 `@CmdMapping` sites.
+The 63 command rows include a second outcome for `/sethome <name>` and separate rows for
+omitted and explicit reasons on each of the three ban mappings.
 
 ## Teleportation & World Presence
+
+`/tpa`, `/tpahere`, `/heal`, `/feed`, `/fly`, `/gm`, `/invsee`, `/endersee` and `/armorsee` require a full online username only when specifying a target. Use `/heal`, `/feed`, `/fly` or `/gm <mode>` without a player name to act on yourself.
+Their player arguments complete online names visible under both Bukkit and module rules when the sender has permission. `/gm` also completes mode names and aliases. `/home` and `/delhome` complete the sender’s own saved names. To complete a name containing spaces, press Tab before typing the name or start with a double quote. The suggestion includes the quotes.
 
 `SpawnCommand`/`SetSpawnCommand` (class permission `ultiessentials.spawn.teleport` /
 `ultiessentials.spawn.set`), `LobbyCommand`/`SetLobbyCommand` (`ultiessentials.lobby.teleport` /
@@ -127,9 +127,13 @@ config-bound `@CmdCD` (UltiKits/UltiTools-Reborn#531); the module declares `api-
 an event listener). `RespawnListener` and `JoinQuitListener` back the automatic spawn-teleport
 behaviours.
 
+If Bukkit rejects a teleport, `/spawn`, `/lobby`, `/back`, `/wild`, `/home` and `/warp` report failure.
+A rejected move ends any warmup and invokes only the cancellation callback. A rejected `/wild`
+move ends the search.
+
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ultiessentials.spawn.teleport | Teleport the sender to the configured spawn location, refusing if the spawn world is not loaded | command | `/spawn` | ultiessentials.spawn.teleport | player | player | brief | SpawnCommand#teleportToSpawn |
+| ultiessentials.spawn.teleport | Teleport the sender to the configured spawn location, refusing if the spawn world is unset or unloaded | command | `/spawn` | ultiessentials.spawn.teleport | player | player | brief | SpawnCommand#teleportToSpawn |
 | ultiessentials.spawn.set | Set the server spawn location to the sender's current position and persist it to `config/spawn.yml` (only the six location settings, see `ultiessentials.spawn.setspawn-writes-location-only`) | command | `/setspawn` | ultiessentials.spawn.set | player | admin | brief | SetSpawnCommand#setSpawn |
 | ultiessentials.spawn.setspawn-writes-location-only | `/setspawn` writes exactly the six `spawn.location.*` settings of `config/spawn.yml` (`world`, `x`, `y`, `z`, `yaw`, `pitch`) through the framework's `saveOperatorChange` (UltiTools-API 6.3.0) and nothing else: a hand edit of `spawn.teleport-on-first-join` or `spawn.teleport-on-respawn`, a comment or any other line made while the server runs stays byte for byte, while a location setting edited by hand is replaced by the command's value (the command is the operator's request for those six). When the framework refuses the write (for example a file using YAML anchors) the file is unchanged, chat shows `Spawn point not saved: <reason>. The spawn point is unchanged; fix the file the server log names, then run /setspawn again.` and the server log names the file and the reason, and the running spawn point is restored to the values held before the command; any other failed write answers `Failed to save spawn point` with the same rollback. Before UltiKits/UltiEssentials#72 the command saved the whole configuration: a hand-edited location setting was left unwritten while chat said `Spawn point set`, and a refused write was answered `Spawn point set` | persistence | `/setspawn` | ultiessentials.spawn.set | player | admin | brief | SetSpawnCommand#setSpawn, SpawnConfig#locationPaths |
 | ultiessentials.spawn.on-respawn | On player respawn, override the vanilla respawn location with the configured spawn point (gated by both `features.spawn.enabled` and `spawn.teleport-on-respawn`) | event | die and respawn as any player | n/a | n/a | player | brief | RespawnListener#onPlayerRespawn |
@@ -137,7 +141,7 @@ behaviours.
 | ultiessentials.lobby.teleport | Teleport the sender to the configured lobby/hub location, refusing if the lobby world is not loaded | command | `/lobby` (alias `/hub`) | ultiessentials.lobby.teleport | player | player | brief | LobbyCommand#teleportToLobby |
 | ultiessentials.lobby.set | Set the server lobby/hub location to the sender's current position and persist it to `config/lobby.yml` (only the six location settings, see `ultiessentials.spawn.setlobby-writes-location-only`) | command | `/setlobby` (alias `/sethub`) | ultiessentials.lobby.set | player | admin | brief | SetLobbyCommand#setLobby |
 | ultiessentials.spawn.setlobby-writes-location-only | `/setlobby` (alias `/sethub`) writes exactly the six `lobby.location.*` settings of `config/lobby.yml` (`world`, `x`, `y`, `z`, `yaw`, `pitch`) through the framework's `saveOperatorChange` and nothing else: a comment or any other line made while the server runs stays byte for byte, while a location setting edited by hand is replaced by the command's value. When the framework refuses the write the file is unchanged, chat shows `Lobby not saved: <reason>. The lobby is unchanged; fix the file the server log names, then run /setlobby again.`, and the running lobby is restored to the values held before the command; any other failed write answers `Failed to save lobby` with the same rollback. Before UltiKits/UltiEssentials#72 the command saved the whole configuration, so a hand-edited location setting was left unwritten while chat said `Lobby set` | persistence | `/setlobby` (alias `/sethub`) | ultiessentials.lobby.set | player | admin | brief | SetLobbyCommand#setLobby, LobbyConfig#locationPaths |
-| ultiessentials.wild.teleport | Randomly teleport the sender within the configured min/max range of their current position, trying up to 10 candidate points and rejecting any that land on a solid ceiling/floor mismatch or on lava/water; each candidate's chunk is loaded (and, if new, generated) asynchronously, and the height lookup, the safety check and the teleport run in a main-thread task once it has loaded, so `/wild` does not stall the server tick; a player who logs out while a chunk loads is not teleported, and a search still waiting for a chunk or its main-thread check when the module unloads does nothing (UltiKits/UltiEssentials#24, fixed; earlier versions loaded every candidate chunk synchronously on the main thread); the success message names the landing block position, feet height included (UltiKits/UltiEssentials#33, fixed; earlier versions reported the floor block's height, one lower); refuses outright if `wild.min-range` >= `wild.max-range`; a second use within `features.wild.cooldown` seconds is refused by the framework's cooldown validator | command | `/wild` (alias `/rtp`) | ultiessentials.wild | player | player | brief | WildCommand#wildTeleport |
+| ultiessentials.wild.teleport | Randomly teleport the sender within the configured min/max range of their current position, trying up to 10 candidate points and rejecting any that land on a solid ceiling/floor mismatch or on lava/water; in ceiling worlds such as the Nether, search down within the logical height for solid ground other than magma with a fully supporting top face and two air blocks above it and report failure without moving the player if all ten columns fail (#114); the block center must be inside the current world border both before loading and before teleporting. Each eligible chunk is loaded (and, if new, generated) asynchronously, and the height lookup, the safety check and the teleport run in a main-thread task once it has loaded, so `/wild` does not stall the server tick; a player who logs out while a chunk loads is not teleported, and a search still waiting for a chunk or its main-thread check when the module unloads does nothing (UltiKits/UltiEssentials#24, fixed; earlier versions loaded every candidate chunk synchronously on the main thread); the success message names the landing block position, feet height included (UltiKits/UltiEssentials#33, fixed; earlier versions reported the floor block's height, one lower); refuses outright if `wild.min-range` >= `wild.max-range`; a second use within `features.wild.cooldown` seconds is refused by the framework's cooldown validator | command | `/wild` (alias `/rtp`) | ultiessentials.wild | player | player | brief | WildCommand#wildTeleport |
 | ultiessentials.back.teleport | Teleport the sender to the location recorded before their most recent teleport by one of this module's own commands (see `ultiessentials.back.track`); refuses if no location is recorded for them yet. `/back` is itself one of those teleports, so a second `/back` returns to where the first one started | command | `/back` | ultiessentials.back | player | player | brief | BackCommand#back |
 | ultiessentials.back.track | Record the teleported player's pre-teleport location on a `PlayerTeleportEvent` (MONITOR priority, `ignoreCancelled = true`) only when one of this module's own commands started that teleport — `/home`, `/warp`, `/spawn`, `/lobby`, `/wild`, an accepted `/tpa` or `/tpahere`, `/recall`, and `/back` itself — marked around the teleport call by `OwnTeleports`; any other teleport is not tracked: another plugin's, a vanilla `/tp`, a portal, an ender pearl, or this module's join-time spawn teleport (UltiKits/UltiEssentials#39, fixed; earlier versions recorded every `COMMAND`- or `PLUGIN`-caused teleport, so a teleport by something else after a rejoin re-armed `/back`) | event | run `/home`, `/warp`, `/spawn`, `/lobby`, `/wild`, `/back`, be recalled with `/recall`, or have a `/tpa`/`/tpahere` accepted | n/a | n/a | player | brief | BackCommand#onPlayerTeleport, OwnTeleports#teleport |
 | ultiessentials.back.cleanup-on-quit | Remove the quitting player's recorded back-location from the in-memory map on quit; `PlayerQuitListener#onPlayerQuit` (see `## Player Status & Utility`) performs the identical removal via `BackCommand.removePlayer(uuid)` on the SAME event, so this specific cleanup runs twice per quit — redundant but harmless, since removing an already-absent map key is a no-op | event | quit the server as any player who has a recorded back-location | n/a | n/a | internal | none | BackCommand#onPlayerQuit |
@@ -174,6 +178,8 @@ access permission node, checked separately from the `warp.use` command permissio
 teleport's cancel-on-move behaviour deliberately reuses `home.cancel-on-move` — `WarpService`
 carries no `warp.cancel-on-move` key of its own (`WarpService#teleportToWarp`'s own inline comment
 states this is intentional reuse, not an oversight).
+Tab completion for `/warp` and `/delwarp` quotes names containing spaces so each name is one argument.
+Both a bare prefix such as `mar` and a partial quoted name such as `"market s` can complete to `"market square"`.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -196,11 +202,15 @@ UltiKits/UltiEssentials#30 nothing called that method, so such a request stayed 
 timeout task fired, up to `tpa.timeout` seconds later, and its target refused every other request as
 busy in the meantime. Nobody is messaged when a request is cleared this way.
 
+With `features.tpa.allow-cross-world` off, both `/tpa` and `/tpahere` require the players to be in
+the same world at send time and again at acceptance. If their worlds differ at acceptance,
+the accepter sees `essentials.tpa.cross_world` and can retry before the original timeout.
+
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
 | ultiessentials.tpa.send | Send a request asking to teleport TO the named online target; refuses on self-target, cross-world (unless `tpa.allow-cross-world`), the sender's own cooldown, or the target already holding a pending request from anyone. A vanished target counts as offline (`essentials.tpa.player_offline`) for a sender without `ultiessentials.hide.see` (UltiKits/UltiEssentials#56) | command | `/tpa <player>` | ultiessentials.tpa | player | player | brief | TpaCommand#sendTpa |
 | ultiessentials.tpa.send-here | Send a request asking the named online target to teleport TO the sender; same refusal conditions as `ultiessentials.tpa.send`, including a vanished target counting as offline for a sender without `ultiessentials.hide.see` (UltiKits/UltiEssentials#56) | command | `/tpahere <player>` (alias `/tphere`) | ultiessentials.tpahere | player | player | brief | TpaHereCommand#sendTpaHere |
-| ultiessentials.tpa.accept | Accept the sender's own pending incoming request, teleporting the original requester (for `/tpa`) or the accepter (for `/tpahere`) accordingly, then clearing the request | command | `/tpaccept` (aliases `/tpyes`, `/tpok`) | ultiessentials.tpaccept | player | player | brief | TpAcceptCommand#acceptTpa |
+| ultiessentials.tpa.accept | Accept the sender's own pending incoming request, teleporting the original requester (for `/tpa`) or the accepter (for `/tpahere`) accordingly. Clear the request on success. If Bukkit rejects the move, notify both players and keep the request until its original timeout | command | `/tpaccept` (aliases `/tpyes`, `/tpok`) | ultiessentials.tpaccept | player | player | brief | TpAcceptCommand#acceptTpa |
 | ultiessentials.tpa.deny | Deny the sender's own pending incoming request and notify the original requester if still online | command | `/tpdeny` (aliases `/tpno`, `/tpcancel`) | ultiessentials.tpdeny | player | player | brief | TpDenyCommand#denyTpa |
 | ultiessentials.tpa.clear-on-quit | When a player quits, clear every pending request they sent or received and cancel its timeout task, so its target can take a new request at once; the player who stays online is not messaged (a later `/tpaccept` or `/tpdeny` reports no pending request). Before UltiKits/UltiEssentials#30 such a request stayed pending until `tpa.timeout` ran out | event | quit the server while holding, as sender or target, a pending `/tpa` or `/tpahere` request | n/a | n/a | player | brief | PlayerQuitListener#onPlayerQuit, TpaService#onPlayerQuit |
 
@@ -275,26 +285,44 @@ and kicks every connection sharing the canonical address. No address completion 
 also deactivates legacy combined UUID/IP records as a whole; independent UUID bans remain. Both use
 the existing broadcast switches (announcements contain the IP); vanilla IP bans remain independent.
 
-`BanCommand`/`UnbanCommand`/`BanListCommand`/`TempBanCommand` (gated by `features.ban.enabled`,
-backed by `BanService` and the persisted `BanData` entity — see `## Data Persistence`) and
+When `features.ban.enabled` is off, `/ban`, `/tempban`, and `/banip` cannot create new bans,
+and UltiEssentials stops enforcing its bans at login. Staff can still list existing bans
+with `/banlist` and lift them with `/unban` or `/unbanip`.
+
 `WhitelistCommand` (gated by `features.whitelist.enabled`, backed directly by Bukkit's own
 `OfflinePlayer#setWhitelisted`/`Bukkit#setWhitelist`, no plugin-owned persistence of its own).
-`BanListener` enforces bans at login. `banPlayer`/`unbanPlayerByName` never touch the server's own
+`banPlayer`/`unbanPlayerByName` never touch the server's own
 vanilla ban list — a name unbanned by this plugin's commands may still be banned by a separate
 vanilla `/ban`, and `UnbanCommand`/`BanService#isBannedInServerBanList` exist specifically to
 report that distinction rather than a false "not banned anywhere".
-The three name-ban commands use UltiTools-API 7.1.0 completion providers. If there are no
-matching candidates, no suggestions are shown to players or the server console.
+Both `/ban` and `/tempban` look up the supplied name with `Bukkit.getOfflinePlayer`. The player
+must be online or have played on this server. Otherwise only the issuer receives an explanation,
+and the command neither saves nor announces a ban.
+
+After switching from offline mode to online mode, finish player data migration before using
+either command on offline players. When only the old offline UUID save exists, Paper 26.3 can
+rename it with an `.offline-read` suffix during the history check. The command does not write
+a replacement save under the online UUID.
+
+When bans are enabled and the valid target has no active ban, both forms of
+`/tempban` reject durations whose millisecond total or expiry timestamp exceeds
+the signed 64-bit range. The issuer sees the invalid-duration message and
+examples, and no ban is stored.
+
+Ban reasons consume the remaining text. Double quotes around a reason are optional.
+The three name-ban commands use UltiTools-API 7.1.0 completion providers. If no active
+player ban matches, `/unban` offers no ban candidates to players or the server console.
+The framework may still suggest `help`.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ultiessentials.ban.ban | Permanently ban a player (online or previously-seen offline) with the default reason `No reason` when none is given (in the server's language at the time of the ban, and stored with the ban), kicking them immediately if online, and announcing the ban — to the whole server, or to the issuer alone when `features.ban.broadcast-ban` is `false`. Completing `<player>` (here and in `/tempban`) uses sender-aware providers for players and the server console, with case-insensitive prefix matching and framework permission/target filtering. Players without `ultiessentials.hide.see` do not see vanished targets; non-player senders see all online players (UltiKits/UltiEssentials#56, #96). `/ban` deliberately takes over the vanilla `/ban` of the same name (maintainer decision 2026-09-27, UltiKits/UltiEssentials#61): it records the ban in this module's own store, not in the server's ban list, and the vanilla command stays reachable as `minecraft:ban`. | command | `/ban <player>` (alias `/eban`) | ultiessentials.ban | both | admin | brief | BanCommand#ban, BaseEssentialsCommand#suggestBanPlayers |
-| ultiessentials.ban.ban-with-reason | Permanently ban a player with a given reason, kicking them immediately if online, and announcing the ban and reason — to the whole server, or to the issuer alone when `features.ban.broadcast-ban` is `false` | command | `/ban <player> <reason>` | ultiessentials.ban | both | admin | brief | BanCommand#banWithReason |
-| ultiessentials.ban.tempban | Temporarily ban a player for a parsed duration (`1d`/`2h`/`30m`/`1w`, combinable e.g. `1d12h30m`) with the same default reason as `ultiessentials.ban.ban` (see that row), refusing on an unparseable duration, and announcing the ban as `ultiessentials.ban.ban` does. Player and server-console completion uses the same online-name provider as `/ban`; duration presets (`1h`, `6h`, `12h`, `1d`, `3d`, `7d`, `30d`, `1w`) are prefix-filtered through the framework | command | `/tempban <player> <duration>` | ultiessentials.ban.temp | both | admin | brief | TempBanCommand#tempban, TempBanCommand#suggestDurations, BaseEssentialsCommand#suggestBanPlayers |
-| ultiessentials.ban.tempban-with-reason | Temporarily ban a player for a parsed duration with a given reason, announcing the ban and reason as `ultiessentials.ban.ban-with-reason` does | command | `/tempban <player> <duration> <reason>` | ultiessentials.ban.temp | both | admin | brief | TempBanCommand#tempbanWithReason |
-| ultiessentials.ban.unban | Unban a player by name (this plugin's own record only), reporting one of four distinct outcomes depending on whether the plugin's own record and/or the server's own vanilla ban list currently ban the name (see section note); the two success outcomes are reported only once no active record remains for the name (re-queried after the deactivation, because the framework's `update(T)` returns no affected-row count), so the unban broadcast (sent on the plain-success outcome only, and only while `features.ban.broadcast-unban` is `true`) cannot fire for a ban that is still in force; a ban record that survives the attempt is reported as a failure to lift it, never as a name that was never banned. An IP-only record (from `/banip`) stores its canonical address as its name, so `/unban <address>` spelled exactly that way also deactivates it and reports a player unban; `/unbanip` is the intended command for addresses (#94). Player and server-console completion suggests distinct names from this module's active, unexpired records (including IP-only names), not online players or the vanilla ban list; prefix matching is case-insensitive and framework permission/target filtering applies (#96). If no active ban matches, completion returns no suggestions for either sender | command | `/unban <player>` | ultiessentials.unban | both | admin | brief | UnbanCommand#unban, UnbanCommand#suggestBannedPlayers |
-| ultiessentials.ban.ip-create | Permanently ban a canonical numeric IPv4/IPv6 address without a player UUID; verify insertion before kicking every matching online connection and confirming to the issuer; duplicate, disabled, invalid and failed writes are distinct outcomes; broadcast only with `features.ban.broadcast-ban` | command | `/banip <ip>` | ultiessentials.banip | both | admin | brief | BanIpCommand#ban, BanService#banIp |
-| ultiessentials.ban.ip-create-with-reason | Same IP-only ban with an explicit reason, retained in the record and kick message | command | `/banip <ip> <reason>` | ultiessentials.banip | both | admin | brief | BanIpCommand#banWithReason |
+| ultiessentials.ban.ban | Permanently ban a player (online or previously-seen offline) with the default reason `No reason` when none is given (in the server's language at the time of the ban, and stored with the ban), kicking them immediately if online, and announcing the ban — to the whole server, or to the issuer alone when `features.ban.broadcast-ban` is `false`. Completing `<player>` (here and in `/tempban`) uses sender-aware providers for players and the server console, with case-insensitive prefix matching and framework permission/target filtering. Players without `ultiessentials.hide.see` do not see vanished targets; non-player senders see all online players (UltiKits/UltiEssentials#56, #96). `/ban` deliberately takes over the vanilla `/ban` of the same name (maintainer decision 2026-09-27, UltiKits/UltiEssentials#61): it records the ban in this module's own store, not in the server's ban list, and the vanilla command stays reachable as `minecraft:ban`. | command | `/ban <player>` (alias `/eban`) | ultiessentials.ban | both | admin | brief | BanCommand#banWithReason, BaseEssentialsCommand#suggestBanPlayers |
+| ultiessentials.ban.ban-with-reason | Permanently ban a player with a given reason, kicking them immediately if online, and announcing the ban and reason — to the whole server, or to the issuer alone when `features.ban.broadcast-ban` is `false` | command | `/ban <player> <reason...>` | ultiessentials.ban | both | admin | brief | BanCommand#banWithReason |
+| ultiessentials.ban.tempban | Temporarily ban a player for a parsed duration (`1d`/`2h`/`30m`/`1w`, combinable e.g. `1d12h30m`) with the same default reason as `ultiessentials.ban.ban` (see that row), rejecting invalid durations including trailing digits without a unit (e.g. `1h30`), and announcing the ban as `ultiessentials.ban.ban` does. Player and server-console completion uses the same online-name provider as `/ban`; duration presets (`1h`, `6h`, `12h`, `1d`, `3d`, `7d`, `30d`, `1w`) are prefix-filtered through the framework | command | `/tempban <player> <duration>` | ultiessentials.ban.temp | both | admin | brief | TempBanCommand#tempbanWithReason, TempBanCommand#suggestDurations, BaseEssentialsCommand#suggestBanPlayers |
+| ultiessentials.ban.tempban-with-reason | Temporarily ban a player for a parsed duration with a given reason, announcing the ban and reason as `ultiessentials.ban.ban-with-reason` does | command | `/tempban <player> <duration> <reason...>` | ultiessentials.ban.temp | both | admin | brief | TempBanCommand#tempbanWithReason |
+| ultiessentials.ban.unban | Unban a player by case-insensitive name (this plugin’s own records only). If active matches span multiple UUIDs, tell the sender that multiple players match and leave every ban unchanged. For a unique match, verify the stored UUID after updating it. Report one of four distinct outcomes depending on whether the plugin's own record and/or the server's own vanilla ban list currently ban the name (see section note); the two success outcomes are reported only once no active record remains for the selected identity (re-queried after the deactivation, because the framework's `update(T)` returns no affected-row count), so the unban broadcast (sent on the plain-success outcome only, and only while `features.ban.broadcast-unban` is `true`) cannot fire for a ban that is still in force; a ban record that survives the attempt is reported as a failure to lift it, never as a name that was never banned. An IP-only record (from `/banip`) stores its canonical address as its name, so `/unban <address>` spelled exactly that way also deactivates it and reports a player unban; `/unbanip` is the intended command for addresses (#94). Player and server-console completion suggests distinct names from this module's active, unexpired player bans, including players with a recorded IP address. It excludes IP-only records (#98), unbanned online players and names banned only by vanilla. Prefix matching is case-insensitive and framework permission/target filtering applies (#96). If no active player ban matches, neither sender gets a ban candidate | command | `/unban <player>` | ultiessentials.unban | both | admin | brief | UnbanCommand#unban, UnbanCommand#suggestBannedPlayers |
+| ultiessentials.ban.ip-create | Permanently ban a canonical numeric IPv4/IPv6 address without a player UUID; verify insertion before kicking every matching online connection and confirming to the issuer; duplicate, disabled, invalid and failed writes are distinct outcomes; broadcast only with `features.ban.broadcast-ban` | command | `/banip <ip>` | ultiessentials.banip | both | admin | brief | BanIpCommand#banWithReason, BanService#banIp |
+| ultiessentials.ban.ip-create-with-reason | Same IP-only ban with an explicit reason, retained in the record and kick message | command | `/banip <ip> <reason...>` | ultiessentials.banip | both | admin | brief | BanIpCommand#banWithReason |
 | ultiessentials.ban.ip-lift | Deactivate every active, unexpired module record matching the canonical address; re-query before success, distinguish failed update from no active record, report a remaining vanilla IP ban without modifying it, and broadcast only plain success with `features.ban.broadcast-unban`; remains available while enforcement is disabled | command | `/unbanip <ip>` | ultiessentials.unbanip | both | admin | brief | UnbanIpCommand#unban, BanService#unbanIp |
 | ultiessentials.banlist.list | List active bans, page 1, 10 per page, each entry showing name, permanent-or-remaining-time, reason, and operator `/banlist` deliberately takes over the vanilla `/banlist` of the same name (maintainer decision 2026-09-27, UltiKits/UltiEssentials#61): it lists this module's own bans, not the server's ban list, and the vanilla command stays reachable as `minecraft:banlist`. | command | `/banlist` (alias `/bans`) | ultiessentials.banlist | both | admin | brief | BanListCommand#banlist |
 | ultiessentials.banlist.list-page | List active bans on a specific page (clamped to `1..totalPages`) | command | `/banlist <page>` | ultiessentials.banlist | both | admin | none | BanListCommand#banlistPage |
@@ -403,15 +431,21 @@ The *defect* never affected server shutdown — Bukkit cancels every task of the
 that plugin is disabled — but the *hook* runs there too: `UltiTools#onDisable` calls
 `PluginManager#close()`, which calls `unregister()` and so `unregisterSelf()` on every loaded module
 (`close()` isolates a module whose hook throws, so a failure here cannot skip another module's
-unregistration or the framework's own config save). The visible consequence of that is one file:
+unregistration or the framework's own config save).
 `NamePrefixService#shutdown` removes only the entries the service added to the main scoreboard.
-Bukkit persists the remaining members in `world/data/scoreboard.dat` on a clean stop.
-Players get their prefix back about a second after rejoining, from the same update task.
-On reload and unload, the service leaves each team registered. In the usual case where
-no other entries share the team, the next update reuses the empty team instead of
-registering a new one. The cost is that after an uninstall the server keeps one registered, empty
-`up_<first 8 characters of the player UUID>` team per player who was online while the module ran,
-until someone runs the vanilla `team remove` on it. The changelog says so in both languages.
+Members added by an administrator remain on the team after the player quits, including across
+a reload or a clean restart. After a clean stop, inspect the main world's saved scoreboard.
+When name prefixes are enabled, the join task updates a returning player's prefix 10 ticks after
+they join, if they are still online. The separate periodic task refreshes prefixes and suffixes for
+online players. It first runs 20 ticks after the service starts, then repeats at the configured
+interval (5 seconds by default).
+On reload and unload, the service leaves each team registered so it can reuse it when updates resume.
+After an uninstall the server keeps one registered
+`up_<full player UUID>` team per player who was online while the module ran,
+until someone runs the vanilla `team remove` on it. On upgrade, Bukkit moves each
+returning player out of their old short-ID team on the first update. The old team stays registered
+with any remaining entries because its name alone cannot establish ownership.
+The service does not scan saved teams at startup or claim entries from an earlier run.
 `ConfigManager#reloadConfigs` re-initialises, in place, the same `EssentialsConfig` instance the
 container injected into `SpeedCommand`, which reads `features.speed.max-speed` at call time — the
 observable the first row below uses. The second row turns name prefixes on through a reload, the
@@ -520,15 +554,16 @@ each player on their own: a player whose sidebar or prefix cannot be refreshed (
 a PlaceholderAPI expansion throws for that player) is logged once at error level and retried on every
 update, while the other players are refreshed as usual; the failure is logged again only after a
 refresh for that player has succeeded in between, and is forgotten when the player quits or turns
-the sidebar off. If an admin removes a player's prefix team with `team remove`, the next normal refresh
-recreates the team or uses its replacement, adds the player and restores both prefix and suffix.
-At the default interval this takes up to about 5 seconds. Each scheduled command runs as its own
-task, so a command that throws affects only itself.
+the sidebar off. Each prefix update looks up the current team on the main scoreboard. If an
+admin removes the team, the next join update or periodic refresh recreates it or uses its
+replacement, adds the player and restores both prefix and suffix. For an online player this
+normally takes up to about 5 seconds at the default interval. Each scheduled command runs as
+its own task, so a command that throws affects only itself.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
 | ultiessentials.config.essentials.features.back.enabled | Enable `/back` | config | `config/essentials.yml: features.back.enabled (default: true)` | n/a | n/a | admin | brief | BackCommand#back |
-| ultiessentials.config.essentials.features.recall.enabled | Enable the staff-only `/recall <player>` summon; default true, existing false preserved; re-read on `/ul reload UltiEssentials` and consulted on every invocation, with no removed-key warning | config | `config/essentials.yml: features.recall.enabled (default: true)` | n/a | n/a | admin | brief | RecallCommand#recall |
+| ultiessentials.config.essentials.features.recall.enabled | Enable the staff-only `/recall <player>` summon (UltiEssentials retains the label when disabled, so UltiMail must provide `/mail recall` without registering `/recall`. Both `/inbox recall` and `/callback` are compatible); default true, existing false preserved; re-read on `/ul reload UltiEssentials` and consulted on every invocation, with no removed-key warning | config | `config/essentials.yml: features.recall.enabled (default: true)` | n/a | n/a | admin | brief | RecallCommand#recall |
 | ultiessentials.config.essentials.features.spawn.enabled | Enable `/spawn`, `/setspawn`, and the respawn/first-join auto-teleport listeners | config | `config/essentials.yml: features.spawn.enabled (default: true)` | n/a | n/a | admin | brief | SpawnCommand#teleportToSpawn |
 | ultiessentials.config.essentials.features.lobby.enabled | Enable `/lobby` and `/setlobby` | config | `config/essentials.yml: features.lobby.enabled (default: true)` | n/a | n/a | admin | brief | LobbyCommand#teleportToLobby |
 | ultiessentials.config.essentials.features.wild.enabled | Enable `/wild` | config | `config/essentials.yml: features.wild.enabled (default: true)` | n/a | n/a | admin | brief | WildCommand#wildTeleport |
@@ -586,7 +621,7 @@ task, so a command that throws affects only itself.
 | ultiessentials.config.essentials.features.nameprefix.update-interval | Seconds between prefix and suffix updates for online players. Each refresh uses the currently registered team, even when a command replaced it under the same name (validated `@Range(1, 60)`) | config | `config/essentials.yml: features.nameprefix.update-interval (default: 5)` | n/a | n/a | admin | none | NamePrefixService#updateAllPlayers |
 | ultiessentials.config.essentials.features.commandalias.enabled | Enable the command-alias-rewrite listener entirely | config | `config/essentials.yml: features.commandalias.enabled (default: true)` | n/a | n/a | admin | brief | CommandAliasListener#onPlayerCommand |
 | ultiessentials.config.essentials.features.commandalias.aliases | The alias-to-real-command map (default 2 entries: `day`/`night`; earlier builds also shipped `gmc`/`gms`/`gma`/`gmsp`, which shadowed this module's own shortcuts and are kept in an existing file; no shipped alias may have a module command's name) | config | `config/essentials.yml: features.commandalias.aliases (default: 2 entries)` | n/a | n/a | admin | brief | CommandAliasListener#onPlayerCommand |
-| ultiessentials.config.spawn.spawn.location.world | The spawn point's world name; a world that fails to resolve at teleport time produces a null-world `Location` that `/spawn`/`/setspawn` and the two auto-teleport listeners each check for and refuse on | config | `config/spawn.yml: spawn.location.world (default: "world")` | n/a | n/a | admin | brief | SpawnConfig#getSpawnLocation |
+| ultiessentials.config.spawn.spawn.location.world | An empty name leaves first join and respawn to the server and disables the destination for `/spawn` until `/setspawn` or manual configuration. Existing named worlds remain configured even at 0,64,0. An unloaded world also prevents teleportation. | config | `config/spawn.yml: spawn.location.world (default: "")` | n/a | n/a | admin | brief | SpawnConfig#getSpawnLocation |
 | ultiessentials.config.spawn.spawn.location.x | The spawn point's X coordinate | config | `config/spawn.yml: spawn.location.x (default: 0.0)` | n/a | n/a | admin | none | SpawnConfig#getSpawnLocation |
 | ultiessentials.config.spawn.spawn.location.y | The spawn point's Y coordinate | config | `config/spawn.yml: spawn.location.y (default: 64.0)` | n/a | n/a | admin | none | SpawnConfig#getSpawnLocation |
 | ultiessentials.config.spawn.spawn.location.z | The spawn point's Z coordinate | config | `config/spawn.yml: spawn.location.z (default: 0.0)` | n/a | n/a | admin | none | SpawnConfig#getSpawnLocation |

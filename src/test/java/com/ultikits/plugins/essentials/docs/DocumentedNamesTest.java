@@ -23,6 +23,27 @@ class DocumentedNamesTest {
     }
 
     @Test
+    void sharedUuidPrefixCheckIsAJoinVariant() throws Exception {
+        String feature = "ultiessentials.nameprefix.on-join";
+        assertThat(read("FEATURES.md")).contains("| " + feature + " |");
+        String row = read("UAT-CHECKLIST.md").lines()
+                .filter(line -> line.contains(".shared-uuid-prefix |")).findFirst().orElseThrow();
+        assertThat(row).startsWith("| " + feature + ".");
+    }
+
+    @Test
+    void teleportDefaultsAndGrants() throws Exception {
+        String readme = read("README.md");
+        for (String node : new String[]{"ultiessentials.back", "ultiessentials.spawn.teleport",
+                "ultiessentials.lobby.teleport", "ultiessentials.wild"}) {
+            String row = readme.lines().filter(line -> line.startsWith("| `" + node + "` |"))
+                    .findFirst().orElseThrow();
+            assertThat(row).endsWith("| OP |");
+            assertThat(readme).contains("lp group default permission set " + node + " true");
+        }
+    }
+
+    @Test
     @DisplayName("Staff recall documents the UltiMail conflict and the scope of the feature switch (#112)")
     void staffRecallOwnershipIsDocumented() throws Exception {
         String recall = read("README.md").split("### Staff recall", 2)[1].split("\n##", 2)[0];

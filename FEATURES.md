@@ -442,8 +442,10 @@ interval (5 seconds by default).
 deliberate carry-over, not an oversight: the method is shared with `/ul reload`, where the team is
 needed again moments later, and a re-installed module finds and reuses the existing team rather than
 registering a new one. The cost is that after an uninstall the server keeps one registered, empty
-`up_<first 8 characters of the player UUID>` team per player who was online while the module ran,
-until someone runs the vanilla `team remove` on it. The changelog says so in both languages.
+`up_<full player UUID>` team per player who was online while the module ran,
+until someone runs the vanilla `team remove` on it. On upgrade, Bukkit moves each
+returning player out of their old short-ID team on the first update. The old team stays registered
+with any remaining entries because its name alone cannot establish ownership.
 This cleanup applies only to teams tracked during the current run. The service does not scan saved teams at startup.
 If a team still has entries from an earlier run and no player uses it this time, those entries
 survive another clean stop.

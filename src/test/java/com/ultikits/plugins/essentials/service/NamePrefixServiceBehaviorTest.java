@@ -25,6 +25,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -85,6 +87,27 @@ class NamePrefixServiceBehaviorTest {
     }
 
     @Test
+    void matchingUuidPrefixesKeepIndependentTitles(ServerMock server) {
+        PlayerMock first = new PlayerMock(server, "First", new UUID(0, 1));
+        PlayerMock second = new PlayerMock(server, "Second", new UUID(0, 2));
+        config.setNamePrefixFormat("[%player_name%]");
+        config.setNameSuffixFormat("-%player_name%");
+        service.init();
+        service.updatePlayer(first);
+        service.updatePlayer(second);
+
+        Team one = main.getEntryTeam("First");
+        Team two = main.getEntryTeam("Second");
+        assertThat(one).isNotSameAs(two);
+        assertThat(one.prefix()).isEqualTo(Component.text("[First]"));
+        assertThat(one.suffix()).isEqualTo(Component.text("-First"));
+        assertThat(two.prefix()).isEqualTo(Component.text("[Second]"));
+        assertThat(two.suffix()).isEqualTo(Component.text("-Second"));
+        service.removePlayer(first);
+        assertThat(two.getEntries()).containsExactly("Second");
+    }
+
+    @Test
     void createsUpdatesAndReusesThePlayersTeam() {
         service.init();
         service.updatePlayer(player);
@@ -103,7 +126,7 @@ class NamePrefixServiceBehaviorTest {
 
     @Test
     void usesAnExistingTeamWithoutReplacingItOrDroppingOtherEntries() {
-        Team team = main.registerNewTeam("up_" + player.getUniqueId().toString().substring(0, 8));
+        Team team = main.registerNewTeam("up_" + player.getUniqueId());
         team.addEntry(player.getName());
         team.addEntry("Other");
         service.init();

@@ -86,8 +86,8 @@ class NamePrefixServiceUpdateLoopIsolationTest {
         firstTeam = teamFor("First");
         secondTeam = teamFor("Second");
         teams = new HashMap<>();
-        teams.put("up_10000000", firstTeam);
-        teams.put("up_20000000", secondTeam);
+        teams.put("up_" + first.getUniqueId(), firstTeam);
+        teams.put("up_" + second.getUniqueId(), secondTeam);
         Scoreboard mainScoreboard = mock(Scoreboard.class);
         lenient().when(mainScoreboard.getTeam(anyString())).thenAnswer(inv -> teams.get(inv.<String>getArgument(0)));
         manager = mock(ScoreboardManager.class);
@@ -151,7 +151,7 @@ class NamePrefixServiceUpdateLoopIsolationTest {
         runUpdate();
         verify(firstTeam).prefix(PREFIX);
         UUID firstId = first.getUniqueId();
-        String teamName = "up_" + firstId.toString().substring(0, 8);
+        String teamName = "up_" + firstId;
         Team recreated = teamFor("First");
         teams.put(teamName, recreated);
 

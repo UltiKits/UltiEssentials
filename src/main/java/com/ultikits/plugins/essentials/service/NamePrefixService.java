@@ -108,14 +108,6 @@ public class NamePrefixService {
         try {
             updatePlayer(player);
         } catch (RuntimeException e) {
-            // Drop the cached team only if it is stale: once it was removed (for example with the
-            // vanilla team command) it throws on every use, and the next update must look the team up
-            // again or register a new one. A still-registered team is kept, because quit and shutdown
-            // need it to remove the entry an earlier step of this update may already have added.
-            Team cached = playerTeams.get(uuid);
-            if (cached != null && isStale(uuid, cached)) {
-                playerTeams.remove(uuid);
-            }
             if (updateFailures.firstFailure(uuid)) {
                 failureLog.error(MessageText.fallback(messages, "essentials.log.name_prefix_failed", Arg.string("player", String.valueOf(player.getName()))), e);
             }
@@ -138,16 +130,13 @@ public class NamePrefixService {
 
         UUID uuid = player.getUniqueId();
 
-        // Get or create team
-        Team team = playerTeams.get(uuid);
+        // A team retained for cleanup can be removed or replaced between updates.
+        String teamName = teamNameFor(uuid);
+        Team team = scoreboard.getTeam(teamName);
         if (team == null) {
-            String teamName = teamNameFor(uuid);
-            team = scoreboard.getTeam(teamName);
-            if (team == null) {
-                team = scoreboard.registerNewTeam(teamName);
-            }
-            playerTeams.put(uuid, team);
+            team = scoreboard.registerNewTeam(teamName);
         }
+        playerTeams.put(uuid, team);
 
         // Bukkit moves this entry out of any legacy short-ID team, leaving its other members intact.
         if (!team.hasEntry(player.getName())) {
@@ -196,11 +185,18 @@ public class NamePrefixService {
     public void removePlayer(Player player) {
         UUID uuid = player.getUniqueId();
         updateFailures.forget(uuid);
-        Team team = playerTeams.remove(uuid);
+        Team team = playerTeams.get(uuid);
 
+        if (team != null && isStale(uuid, team)) {
+            playerTeams.remove(uuid);
+            return;
+        }
         if (team != null) {
             team.removeEntry(player.getName());
-            // Don't unregister team, just remove entry
+            // Keep nonempty teams tracked so shutdown can clear the remaining entries.
+            if (team.getSize() == 0) {
+                playerTeams.remove(uuid);
+            }
         }
     }
 
@@ -232,6 +228,9 @@ public class NamePrefixService {
         for (Map.Entry<UUID, Team> recorded : playerTeams.entrySet()) {
             try {
                 Team team = recorded.getValue();
+                if (isStale(recorded.getKey(), team)) {
+                    continue;
+                }
                 for (String entry : team.getEntries()) {
                     team.removeEntry(entry);
                 }

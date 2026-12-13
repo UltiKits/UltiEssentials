@@ -16,6 +16,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
@@ -27,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 @UltiToolsTest(UltiEssentials.class)
 class TempBanCommandTest {
@@ -60,6 +63,7 @@ class TempBanCommandTest {
         framework.getConfig().set("language", "auto");
         framework.getConfig().set("fallback-language", "zh");
         bans.unbanPlayerByName("BadPlayer");
+        server.addPlayer("BadPlayer").disconnect();
         targetId = server.getOfflinePlayer("BadPlayer").getUniqueId();
         sender = player(server, "TestPlayer");
         observer = player(server, "Witness");
@@ -80,21 +84,27 @@ class TempBanCommandTest {
     void nonexistentPlayerIsRejected() {
         int activeCount = bans.getActiveBans().size();
         try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
-            bukkit.when(() -> Bukkit.getOfflinePlayer("Nobody")).thenReturn(mock(OfflinePlayer.class));
+            OfflinePlayer target = mock(OfflinePlayer.class);
+            when(target.getUniqueId()).thenReturn(UUID.randomUUID());
+            when(target.hasPlayedBefore()).thenReturn(false);
+            bukkit.when(() -> Bukkit.getOfflinePlayer("Nobody")).thenReturn(target);
             command.tempbanWithReason(sender, "Nobody", "1d", "reason");
         }
 
         new MessageAssertions(messages).assertMessage(sender, messages.key("essentials.ban.player_not_found"),
                 Arg.string("player", "Nobody"));
         assertThat(bans.getActiveBans()).hasSize(activeCount);
+        assertThat(sender.nextComponentMessage()).isNull();
         assertThat(observer.nextComponentMessage()).isNull();
     }
 
-    @Test
-    void invalidDurationIsRejectedWithBothUsageLines() {
+    @ParameterizedTest
+    @ValueSource(strings = {"not-a-duration", "9223372036854775808s", "9223372036854776s",
+            "2635249153387078803w", "9223372036854775s9223372036854775s2s", "9223372036854775s"})
+    void invalidDurationIsRejectedWithBothUsageLines(String duration) {
         int historySize = bans.getBanHistory(targetId).size();
 
-        assertThat(sender.performCommand("tempban BadPlayer not-a-duration reason")).isTrue();
+        assertThat(sender.performCommand("tempban BadPlayer " + duration + " reason")).isTrue();
 
         var legacy = LegacyComponentSerializer.legacySection();
         var invalidDuration = messages.key("essentials.tempban.invalid_duration");
@@ -138,13 +148,13 @@ class TempBanCommandTest {
 
     @Test
     void consoleBanRecordsTheLocalizedOperatorWithNoUuid(ServerMock server) {
-        assertThat(server.dispatchCommand(server.getConsoleSender(), "tempban BadPlayer 1d hacking")).isTrue();
+        assertThat(server.dispatchCommand(server.getConsoleSender(), "tempban BadPlayer 1d repeated hacking")).isTrue();
 
         var ban = bans.getActiveBan(targetId);
         assertThat(ban).isNotNull();
         assertThat(ban.getBannedBy()).isNull();
         assertThat(ban.getBannedByName()).isEqualTo("控制台");
-        assertThat(ban.getReason()).isEqualTo("hacking");
+        assertThat(ban.getReason()).isEqualTo("repeated hacking");
         assertThat(ban.getIpAddress()).isNull();
         assertThat(ban.getExpireTime() - ban.getBanTime()).isEqualTo(TimeUnit.DAYS.toMillis(1));
     }

@@ -658,6 +658,12 @@ class BanServiceMockitoTest {
         }
 
         @Test
+        @DisplayName("Should reject trailing digits without a unit")
+        void shouldRejectTrailingDigitsWithoutUnit() {
+            assertThat(BanService.parseDuration("1h30")).isEqualTo(-1);
+        }
+
+        @Test
         @DisplayName("Should return -1 for unknown unit character")
         void shouldReturnNegativeOneForUnknownUnit() {
             assertThat(BanService.parseDuration("5x")).isEqualTo(-1);
@@ -681,11 +687,12 @@ class BanServiceMockitoTest {
         @DisplayName("Should have all expected values")
         void shouldHaveAllValues() {
             BanService.BanResult[] values = BanService.BanResult.values();
-            assertThat(values).hasSize(3);
+            assertThat(values).hasSize(4);
             assertThat(values).contains(
                 BanService.BanResult.SUCCESS,
                 BanService.BanResult.ALREADY_BANNED,
-                BanService.BanResult.DISABLED
+                BanService.BanResult.DISABLED,
+                BanService.BanResult.INVALID_DURATION
             );
         }
 

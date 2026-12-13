@@ -33,7 +33,7 @@ class LocationConfigsTest {
         void shouldHaveDefaultValues() {
             SpawnConfig config = new SpawnConfig();
 
-            assertThat(config.getWorld()).isEqualTo("world");
+            assertThat(config.getWorld()).isEmpty();
             assertThat(config.getX()).isEqualTo(0.0);
             assertThat(config.getY()).isEqualTo(64.0);
             assertThat(config.getZ()).isEqualTo(0.0);
@@ -47,6 +47,7 @@ class LocationConfigsTest {
         @DisplayName("Should get spawn location")
         void shouldGetSpawnLocation() {
             SpawnConfig config = new SpawnConfig();
+            config.setWorld("world");
             World world = EssentialsTestHelper.createMockWorld("world");
 
             Server server = Bukkit.getServer();
@@ -87,7 +88,7 @@ class LocationConfigsTest {
             config.setSpawnLocation(loc);
 
             // World should remain default since the new location has null world
-            assertThat(config.getWorld()).isEqualTo("world");
+            assertThat(config.getWorld()).isEmpty();
             assertThat(config.getX()).isEqualTo(100.5);
         }
 

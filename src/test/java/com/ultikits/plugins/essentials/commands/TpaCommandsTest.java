@@ -1,5 +1,6 @@
 package com.ultikits.plugins.essentials.commands;
 
+import com.ultikits.plugins.essentials.utils.CancelTeleports;
 import com.ultikits.plugins.essentials.UltiEssentials;
 import com.ultikits.plugins.essentials.config.EssentialsConfig;
 import com.ultikits.plugins.essentials.service.TpaService;
@@ -102,6 +103,34 @@ class TpaCommandsTest {
         assertThat(target.nextComponentMessage()).isNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void acceptanceRechecksBothWorlds(boolean here, ServerMock server) {
+        config.setTpaAllowCrossWorld(false);
+        var sent = here ? requests.sendTpaHereRequest(sender, target) : requests.sendTpaRequest(sender, target);
+        assertThat(sent).isEqualTo(TpaService.TpaResult.SENT);
+        var pending = requests.getRequest(target.getUniqueId());
+        PlayerMock destination = here ? sender : target;
+        Location original = destination.getLocation();
+        var remote = server.addSimpleWorld("remote_" + server.getWorlds().size());
+        destination.setLocation(new Location(remote, 100, 64, 100));
+        Location senderBefore = sender.getLocation();
+        Location targetBefore = target.getLocation();
+
+        run(target, "tpaccept");
+
+        assertThat(sender.getLocation()).isEqualTo(senderBefore);
+        assertThat(target.getLocation()).isEqualTo(targetBefore);
+        expect(target, "essentials.tpa.cross_world");
+        assertThat(requests.getRequest(target.getUniqueId())).isSameAs(pending);
+
+        destination.setLocation(original);
+        run(target, "tpaccept");
+        assertThat(sender.getLocation()).isEqualTo(original);
+        assertThat(target.getLocation()).isEqualTo(original);
+        assertThat(requests.getRequest(target.getUniqueId())).isNull();
+    }
+
     @Test
     void denyClearsTheRequestAndNotifiesBothPlayersWithoutMovingThem() {
         Location origin = sender.getLocation();
@@ -166,5 +195,21 @@ class TpaCommandsTest {
 
     private void expect(PlayerMock player, String key, Arg... args) {
         new MessageAssertions(messages).assertMessage(player, messages.key(key), args);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectedAcceptanceKeepsTheOriginalRequest(boolean here) {
+        var sent = here ? requests.sendTpaHereRequest(sender, target) : requests.sendTpaRequest(sender, target);
+        assertThat(sent).isEqualTo(TpaService.TpaResult.SENT);
+        var request = requests.getRequest(target.getUniqueId());
+        try (var ignored = new CancelTeleports()) {
+            run(target, "tpaccept");
+        }
+
+        assertThat(requests.getRequest(target.getUniqueId())).isSameAs(request);
+        expect(target, "essentials.teleport.failed");
+        expect(sender, "essentials.teleport.failed");
+        assertThat(requests.acceptRequest(target)).isEqualTo(TpaService.TpaResult.ACCEPTED);
     }
 }

@@ -25,6 +25,7 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -46,7 +47,7 @@ import static org.mockito.Mockito.when;
 /**
  * Same defect class as {@link ScoreboardServiceUpdateLoopIsolationTest}, for
  * {@link NamePrefixService}: its repeating task updates every online player, and its
- * {@code shutdown()} clears every recorded team. One player whose prefix cannot be applied, or one
+ * {@code shutdown()} removes each recorded entry. One player whose prefix cannot be applied, or one
  * team that can no longer be cleared (for example removed with the vanilla {@code team remove}
  * command), must not stop the others. A repeating failure is logged once until that player succeeds
  * again, and {@code removePlayer} (quit) forgets it.
@@ -146,19 +147,44 @@ class NamePrefixServiceUpdateLoopIsolationTest {
     }
 
     @Test
-    @DisplayName("a team removed with the Bukkit API between updates is re-resolved, so the prefix comes back")
+    @DisplayName("removal during an update logs the failure and recovery on the next refresh")
     void removedTeamIsResolvedAgain() {
         runUpdate();
         verify(firstTeam).prefix(PREFIX);
         UUID firstId = first.getUniqueId();
         String teamName = "up_" + firstId;
+        IllegalStateException unregistered = new IllegalStateException("Unregistered scoreboard component");
+        // Removal during the update can still fail after the scoreboard lookup.
+        when(firstTeam.hasEntry(anyString())).thenAnswer(call -> {
+            teams.remove(teamName);
+            throw unregistered;
+        });
+        runUpdate();
+
         Team recreated = teamFor("First");
         teams.put(teamName, recreated);
+        runUpdate();
+
+        verify(failureLog, times(1)).error(eq(logText("failed", "First")), same(unregistered));
+        verify(recreated).prefix(PREFIX);
+        verify(failureLog).info(logText("recovered", "First"));
+    }
+
+    @Test
+    void replacementReceivesTheNextUpdate() {
+        runUpdate();
+        Team replacement = teamFor("First");
+        teams.replaceAll((name, team) -> team == firstTeam ? replacement : team);
 
         runUpdate();
 
-        verify(recreated).prefix(PREFIX);
+        verify(replacement).addEntry("First");
+        verify(replacement).prefix(PREFIX);
+        verify(replacement).suffix(Component.empty());
         verifyNoInteractions(failureLog);
+        verify(firstTeam).prefix(PREFIX);
+        service.removePlayer(first);
+        verify(replacement).removeEntry("First");
     }
 
     @Test
@@ -208,11 +234,23 @@ class NamePrefixServiceUpdateLoopIsolationTest {
     }
 
     @Test
+    void reloadKeepsOtherEntries() {
+        runUpdate();
+        lenient().when(firstTeam.getEntries()).thenReturn(Set.of("First", "Other"));
+        first.disconnect();
+
+        withTestScoreboard(service::reload);
+
+        verify(firstTeam).removeEntry("First");
+        verify(firstTeam, times(0)).removeEntry("Other");
+    }
+
+    @Test
     @DisplayName("shutdown still clears the next team when one team can no longer be cleared")
     void shutdownIsolatesEachTeam() {
         runUpdate();
         IllegalStateException unregistered = new IllegalStateException("Unregistered scoreboard component");
-        doThrow(unregistered).when(firstTeam).getEntries();
+        doThrow(unregistered).when(firstTeam).removeEntry("First");
 
         assertThatCode(service::shutdown).doesNotThrowAnyException();
 
@@ -221,11 +259,11 @@ class NamePrefixServiceUpdateLoopIsolationTest {
     }
 
     @Test
-    @DisplayName("shutdown names a player who is offline by UUID, since no name is at hand")
+    @DisplayName("shutdown names a player who is offline by UUID")
     void shutdownNamesOfflinePlayerByUuid() {
         runUpdate();
         IllegalStateException unregistered = new IllegalStateException("Unregistered scoreboard component");
-        doThrow(unregistered).when(firstTeam).getEntries();
+        doThrow(unregistered).when(firstTeam).removeEntry("First");
         UUID firstId = first.getUniqueId();
         first.disconnect();
 

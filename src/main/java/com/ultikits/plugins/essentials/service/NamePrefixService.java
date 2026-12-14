@@ -58,8 +58,15 @@ public class NamePrefixService {
     // Players whose prefix update is currently failing, so the update task logs each failure once.
     private final RepeatedFailureFilter<UUID> updateFailures = new RepeatedFailureFilter<>();
 
-    // Player teams
-    private final Map<UUID, Team> playerTeams = new HashMap<>();
+    private record Membership(Team team, String entry) {
+        void removeFrom(Team registered) {
+            if (team.equals(registered)) {
+                registered.removeEntry(entry);
+            }
+        }
+    }
+
+    private final Map<UUID, Membership> playerTeams = new HashMap<>();
 
     /**
      * Initializes the name prefix service.
@@ -130,17 +137,21 @@ public class NamePrefixService {
 
         UUID uuid = player.getUniqueId();
 
-        // A team retained for cleanup can be removed or replaced between updates.
         String teamName = teamNameFor(uuid);
         Team team = scoreboard.getTeam(teamName);
+        Membership cached = playerTeams.get(uuid);
+        // A replacement can have the same name while the old team still accepts writes.
+        if (cached != null && !cached.team().equals(team)) {
+            playerTeams.remove(uuid);
+        }
         if (team == null) {
             team = scoreboard.registerNewTeam(teamName);
         }
-        playerTeams.put(uuid, team);
 
         // Bukkit moves this entry out of any legacy short-ID team, leaving its other members intact.
         if (!team.hasEntry(player.getName())) {
             team.addEntry(player.getName());
+            playerTeams.put(uuid, new Membership(team, player.getName()));
         }
 
         // Set prefix
@@ -170,33 +181,14 @@ public class NamePrefixService {
     }
 
     /**
-     * Whether a cached team no longer is the team the scoreboard holds under its name. Compared by
-     * the scoreboard's current team rather than by calling the cached object, which throws once its
-     * team was removed; CraftBukkit's {@code CraftTeam#equals} compares the underlying team, so a team
-     * re-registered under the same name is also detected.
-     */
-    private boolean isStale(UUID uuid, Team cached) {
-        return !cached.equals(scoreboard.getTeam(teamNameFor(uuid)));
-    }
-
-    /**
      * Removes a player from the system.
      */
     public void removePlayer(Player player) {
         UUID uuid = player.getUniqueId();
         updateFailures.forget(uuid);
-        Team team = playerTeams.get(uuid);
-
-        if (team != null && isStale(uuid, team)) {
-            playerTeams.remove(uuid);
-            return;
-        }
-        if (team != null) {
-            team.removeEntry(player.getName());
-            // Keep nonempty teams tracked so shutdown can clear the remaining entries.
-            if (team.getSize() == 0) {
-                playerTeams.remove(uuid);
-            }
+        Membership membership = playerTeams.remove(uuid);
+        if (membership != null) {
+            membership.removeFrom(scoreboard.getTeam(teamNameFor(uuid)));
         }
     }
 
@@ -223,19 +215,12 @@ public class NamePrefixService {
             updateTask = null;
         }
 
-        // Clean up teams, one at a time: a team that can no longer be cleared (for example removed with
-        // the vanilla team command) must not keep the others populated.
-        for (Map.Entry<UUID, Team> recorded : playerTeams.entrySet()) {
+        // A removed team must not prevent cleanup of the remaining players.
+        for (Map.Entry<UUID, Membership> recorded : playerTeams.entrySet()) {
             try {
-                Team team = recorded.getValue();
-                if (isStale(recorded.getKey(), team)) {
-                    continue;
-                }
-                for (String entry : team.getEntries()) {
-                    team.removeEntry(entry);
-                }
+                recorded.getValue().removeFrom(scoreboard.getTeam(teamNameFor(recorded.getKey())));
             } catch (RuntimeException e) {
-                // Name the player when they are online; only the UUID is known otherwise.
+                // Name the player when they are online; use the UUID otherwise.
                 Player player = Bukkit.getPlayer(recorded.getKey());
                 Object who = player != null ? player.getName() : recorded.getKey();
                 failureLog.error(MessageText.fallback(messages, "essentials.log.name_prefix_clear_failed", Arg.string("player", String.valueOf(who))), e);

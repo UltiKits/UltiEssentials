@@ -378,7 +378,7 @@ OFF), and `DeathPunishListener` (`features.deathpunish.enabled`, default OFF).
 | ultiessentials.motd.customize | Override the server list ping's MOTD with two configured, `&`-color-coded lines, and optionally override the displayed max-player count (a value <= 0 leaves the platform default) | event | ping the server's status (a client's server list, or any status-query tool) | n/a | n/a | admin | brief | MotdListener#onServerListPing |
 | ultiessentials.tabbar.on-join | On join, set the joining player's tab-list header/footer from configured, `&`-color-coded templates with `%online%`/`%max%` substitution. Each player sees the online count at the moment they joined, including themselves; later joins do not refresh the count for players already online. This is unchanged from 6.x | event | join the server with `features.tab-bar.enabled` true | n/a | n/a | player | brief | TabBarListener#onPlayerJoin |
 | ultiessentials.nameprefix.on-join | 0.5 seconds after join (`runTaskLater(10L)`, re-checking the player is still online), register the player into a per-player scoreboard team carrying a configured, filled with this module's built-in placeholders and then, when PlaceholderAPI is installed, with PlaceholderAPI's (UltiKits/UltiEssentials#59; earlier versions skipped the built-in ones whenever PlaceholderAPI was installed) prefix/suffix (each truncated to 64 characters) | event | join the server with `features.nameprefix.enabled` true (default false) | n/a | n/a | player | brief | NamePrefixListener#onPlayerJoin |
-| ultiessentials.nameprefix.on-quit | Remove only the quitting player's name and leave the team registered. If entries remain, keep tracking the team so a normal stop or reload clears them | event | quit the server with an active name-prefix team | n/a | n/a | internal | none | NamePrefixListener#onPlayerQuit |
+| ultiessentials.nameprefix.on-quit | Remove the quitting player's entry only if the service added it. Keep the team registered and preserve pre-existing entries. | event | quit the server with an active name-prefix team | n/a | n/a | internal | none | NamePrefixListener#onPlayerQuit |
 | ultiessentials.deathpunish.on-death | On a non-cancelled player death, outside any world on the configured world whitelist and for a player lacking `ultiessentials.deathpunish.bypass`, independently apply up to four configured punishments — a percentage-of-balance money loss via Vault (capped, silently skipped if no economy plugin is present), a percentage chance to drop each non-whitelisted item (optionally keeping the rest), a percentage experience-orb reduction, and a list of console commands with `{PLAYER}`/`%player%` substitution — then report a single summary line naming only the sub-punishments that actually applied, in the server's language (`Death penalty: -<money> coins <n> items dropped -<n> EXP`), and nothing when none applied | event | die as a player, with `features.deathpunish.enabled` true (default false) and no bypass permission | n/a | n/a | player | detailed | DeathPunishListener#onPlayerDeath |
 
 ## Scheduled Commands
@@ -431,24 +431,21 @@ The *defect* never affected server shutdown — Bukkit cancels every task of the
 that plugin is disabled — but the *hook* runs there too: `UltiTools#onDisable` calls
 `PluginManager#close()`, which calls `unregister()` and so `unregisterSelf()` on every loaded module
 (`close()` isolates a module whose hook throws, so a failure here cannot skip another module's
-unregistration or the framework's own config save). The visible consequence of that is one file:
-`NamePrefixService#shutdown` empties teams on the server's main scoreboard, which the server saves
-with the main world's data. After a clean stop, inspect the main world's saved scoreboard.
+unregistration or the framework's own config save).
+`NamePrefixService#shutdown` removes only the entries the service added to the main scoreboard.
+Members added by an administrator remain on the team after the player quits, including across
+a reload or a clean restart. After a clean stop, inspect the main world's saved scoreboard.
 When name prefixes are enabled, the join task updates a returning player's prefix 10 ticks after
 they join, if they are still online. The separate periodic task refreshes prefixes and suffixes for
 online players. It first runs 20 ticks after the service starts, then repeats at the configured
 interval (5 seconds by default).
-`shutdown()` empties each `up_` team but does not unregister it, on unload as on reload. That is a
-deliberate carry-over, not an oversight: the method is shared with `/ul reload`, where the team is
-needed again moments later, and a re-installed module finds and reuses the existing team rather than
-registering a new one. The cost is that after an uninstall the server keeps one registered, empty
+On reload and unload, the service leaves each team registered so it can reuse it when updates resume.
+After an uninstall the server keeps one registered
 `up_<full player UUID>` team per player who was online while the module ran,
 until someone runs the vanilla `team remove` on it. On upgrade, Bukkit moves each
 returning player out of their old short-ID team on the first update. The old team stays registered
 with any remaining entries because its name alone cannot establish ownership.
-This cleanup applies only to teams tracked during the current run. The service does not scan saved teams at startup.
-If a team still has entries from an earlier run and no player uses it this time, those entries
-survive another clean stop.
+The service does not scan saved teams at startup or claim entries from an earlier run.
 `ConfigManager#reloadConfigs` re-initialises, in place, the same `EssentialsConfig` instance the
 container injected into `SpeedCommand`, which reads `features.speed.max-speed` at call time — the
 observable the first row below uses. The second row turns name prefixes on through a reload, the
@@ -460,7 +457,7 @@ vanish lifted on unload, and partial reporting when a service does not restart.
 | ultiessentials.lifecycle.reload | `/ul reload UltiEssentials` re-reads this module's configuration files into the running module, so an edited value such as `features.speed.max-speed` applies to the next `/speed` without a restart; the module prints no reload line of its own. On UltiTools 6.2.5 the module's reload override replaced the framework's reload and only logged, so an edit took effect only after a restart | event | `/ul reload UltiEssentials` (framework calls `reloadSelf()`, which reloads configuration, refreshes language, reports `@ConditionalOnConfig` drift and logs its own per-module line) | n/a | n/a | admin | brief | SpeedCommand#setSpeed |
 | ultiessentials.lifecycle.reload-nameprefix | After `features.nameprefix.enabled` is changed from `false` to `true`, `/ul reload UltiEssentials` restarts `NamePrefixService` with the main scoreboard, so the restarted update task applies the configured prefix to every online player about 1 second after the reload and a player who joins afterwards gets it 0.5 seconds after joining, with no exception from `NamePrefixService#updatePlayer` (UltiKits/UltiEssentials#28) | event | `/ul reload UltiEssentials` after editing `features.nameprefix.enabled` to `true` in `config/essentials.yml` | n/a | n/a | admin | brief | UltiEssentials#onReload, NamePrefixService#reload |
 | ultiessentials.lifecycle.reload-scoreboard-off | After `features.scoreboard.enabled` is changed from `true` to `false`, `/ul reload UltiEssentials` cancels the sidebar update task and returns every player who had a sidebar to the server's main scoreboard, so the sidebar disappears and name prefixes (and any other team on the main scoreboard) become visible to those players without rejoining (UltiKits/UltiEssentials#28) | event | `/ul reload UltiEssentials` after editing `features.scoreboard.enabled` to `false` in `config/essentials.yml` | n/a | n/a | admin | brief | ScoreboardService#reload, ScoreboardService#shutdown |
-| ultiessentials.lifecycle.unload-tasks | `/upm uninstall UltiEssentials` queues the uninstall for the next restart; tasks and commands remain active in the current process. On actual module teardown, scheduled console commands, sidebar updates, name-prefix updates, teleport warmups and TPA expiry tasks stop. Sidebar viewers return to the main scoreboard. Tracked name-prefix teams are emptied and remain registered, and previously delayed join callbacks do not apply a sidebar or prefix after shutdown | event | From console run `/upm uninstall UltiEssentials`, inspect `/upm pending`, then stop and restart the server. The in-process lifecycle test drives the actual unregister hook | n/a | n/a | admin | brief | UltiEssentials#onUnregister, ScheduledCommandService#shutdown, ScoreboardService#shutdown, NamePrefixService#shutdown, TeleportService#shutdown, TpaService#shutdown |
+| ultiessentials.lifecycle.unload-tasks | `/upm uninstall UltiEssentials` queues the uninstall for the next restart; tasks and commands remain active in the current process. On actual module teardown, scheduled console commands, sidebar updates, name-prefix updates, teleport warmups and TPA expiry tasks stop. Sidebar viewers return to the main scoreboard. The service removes only the name-prefix entries it added and leaves the teams registered, and previously delayed join callbacks do not apply a sidebar or prefix after shutdown | event | From console run `/upm uninstall UltiEssentials`, inspect `/upm pending`, then stop and restart the server. The in-process lifecycle test drives the actual unregister hook | n/a | n/a | admin | brief | UltiEssentials#onUnregister, ScheduledCommandService#shutdown, ScoreboardService#shutdown, NamePrefixService#shutdown, TeleportService#shutdown, TpaService#shutdown |
 | ultiessentials.lifecycle.unload-reveals-vanished | Actual module teardown shows players vanished with `/hide` to other online players using the same `UltiTools` plugin reference, then forgets all vanish state (including players who quit). The vanished player is not messaged. Merely queuing an uninstall does not reveal anyone while the module still runs | event | On server shutdown following a queued `/upm uninstall UltiEssentials`; the in-process lifecycle test drives the actual unregister hook | n/a | n/a | admin | brief | UltiEssentials#onUnregister, HideCommand#revealAllVanished |
 | ultiessentials.lifecycle.reload-partial | When one of the three services `/ul reload UltiEssentials` restarts (`ScheduledCommandService`, `ScoreboardService`, `NamePrefixService`) cannot be resolved or its `reload()` throws, the module still restarts the others, logs the failure naming the service (WARNING or SEVERE, as before), and records it in the framework's `ReloadReport` as `<Service> could not be reached and was not restarted; …` or `<Service> did not restart: <cause>`, so, as of UltiTools-API 6.3.2, the framework logs `Module UltiEssentials reloaded partially; not reloaded: <reasons>` instead of the plain success line; the native server console sees only that log line, while other senders also receive the same partial-reload text as a reply; a reload in which all three restart is reported as a plain success. Before this, `/ul reload UltiEssentials` replied success unconditionally (UltiKits/UltiEssentials#66, UltiKits/UltiTools-Reborn#529) | event | `/ul reload UltiEssentials` | n/a | n/a | admin | brief | UltiEssentials#onReload, UltiEssentials#reloadService |
 
@@ -536,13 +533,12 @@ if one service's reload throws, the failure is logged at SEVERE with the service
 two are still reloaded. That failure is reported only on the server console; the reply to whoever
 ran `/ul reload` does not reflect it (UltiKits/UltiTools-Reborn#509). Turning name prefixes on by reload gives `NamePrefixService` the main
 scoreboard before its update task first runs, 1 second after the reload
-(`ultiessentials.lifecycle.reload-nameprefix`); turning them off cancels that task and removes from
-their prefix team every player this service has assigned since the server started (an entry left
-on the saved main scoreboard by an earlier session is not removed). Two effects of a reload match a
+(`ultiessentials.lifecycle.reload-nameprefix`); turning them off cancels that task and removes only the
+entries the service added. Entries already present when it started stay on the scoreboard. Two effects of a reload match a
 restart rather than preserving running state: every scheduled command's interval starts counting
 again from the reload, so reloading more often than a command's interval keeps postponing that
-command; and `NamePrefixService#reload()` removes those players from their prefix team and, if
-name prefixes stay enabled, the restarted task adds online players back 1 second later. While the
+command. `NamePrefixService#reload()` removes only the entries the service added. If name prefixes
+stay enabled, the restarted task refreshes online players 1 second later. While the
 scoreboard stays enabled across a reload, each online player's sidebar stays shown or hidden as it
 was, including a `/scoreboard` choice (the only per-player scoreboard state is `ScoreboardService`'s
 in-memory `enabledPlayers` set, which `/scoreboard` and the automatic enable on join both write). A
@@ -559,10 +555,10 @@ a PlaceholderAPI expansion throws for that player) is logged once at error level
 update, while the other players are refreshed as usual; the failure is logged again only after a
 refresh for that player has succeeded in between, and is forgotten when the player quits or turns
 the sidebar off. Each prefix update looks up the current team on the main scoreboard. If an
-administrator removes a team, the next join or periodic update reuses its replacement or creates
-the team again. For an online player the periodic update normally runs every 5 seconds.
-Each scheduled command already runs as its own task, so a command that throws
-affects only itself.
+admin removes the team, the next join update or periodic refresh recreates it or uses its
+replacement, adds the player and restores both prefix and suffix. For an online player this
+normally takes up to about 5 seconds at the default interval. Each scheduled command runs as
+its own task, so a command that throws affects only itself.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -622,7 +618,7 @@ affects only itself.
 | ultiessentials.config.essentials.features.nameprefix.enabled | Enable the scoreboard-team-based name prefix/suffix feature entirely | config | `config/essentials.yml: features.nameprefix.enabled (default: false)` | n/a | n/a | admin | brief | NamePrefixService#init |
 | ultiessentials.config.essentials.features.nameprefix.prefix-format | The prefix template applied to every player's scoreboard-team entry, filled with this module's built-in placeholders and then, when PlaceholderAPI is installed, with PlaceholderAPI's (UltiKits/UltiEssentials#59; earlier versions skipped the built-in ones whenever PlaceholderAPI was installed), color-coded, truncated to 64 characters | config | `config/essentials.yml: features.nameprefix.prefix-format (default: "&7[&e%vault_prefix%&7] ")` | n/a | n/a | admin | brief | NamePrefixService#updatePlayer |
 | ultiessentials.config.essentials.features.nameprefix.suffix-format | The suffix template applied to every player's scoreboard-team entry (empty by default — no suffix shown) | config | `config/essentials.yml: features.nameprefix.suffix-format (default: "")` | n/a | n/a | admin | none | NamePrefixService#updatePlayer |
-| ultiessentials.config.essentials.features.nameprefix.update-interval | Seconds between the periodic re-application of prefix/suffix to every online player (validated `@Range(1, 60)`) | config | `config/essentials.yml: features.nameprefix.update-interval (default: 5)` | n/a | n/a | admin | none | NamePrefixService#updateAllPlayers |
+| ultiessentials.config.essentials.features.nameprefix.update-interval | Seconds between prefix and suffix updates for online players. Each refresh uses the currently registered team, even when a command replaced it under the same name (validated `@Range(1, 60)`) | config | `config/essentials.yml: features.nameprefix.update-interval (default: 5)` | n/a | n/a | admin | none | NamePrefixService#updateAllPlayers |
 | ultiessentials.config.essentials.features.commandalias.enabled | Enable the command-alias-rewrite listener entirely | config | `config/essentials.yml: features.commandalias.enabled (default: true)` | n/a | n/a | admin | brief | CommandAliasListener#onPlayerCommand |
 | ultiessentials.config.essentials.features.commandalias.aliases | The alias-to-real-command map (default 2 entries: `day`/`night`; earlier builds also shipped `gmc`/`gms`/`gma`/`gmsp`, which shadowed this module's own shortcuts and are kept in an existing file; no shipped alias may have a module command's name) | config | `config/essentials.yml: features.commandalias.aliases (default: 2 entries)` | n/a | n/a | admin | brief | CommandAliasListener#onPlayerCommand |
 | ultiessentials.config.spawn.spawn.location.world | An empty name leaves first join and respawn to the server and disables the destination for `/spawn` until `/setspawn` or manual configuration. Existing named worlds remain configured even at 0,64,0. An unloaded world also prevents teleportation. | config | `config/spawn.yml: spawn.location.world (default: "")` | n/a | n/a | admin | brief | SpawnConfig#getSpawnLocation |

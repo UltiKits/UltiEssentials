@@ -41,7 +41,7 @@ public class InvseeCommand extends BaseEssentialsCommand {
             return;
         }
 
-        // UiService 7.1.0 cannot bind an existing inventory; both players must edit the same live inventory.
+        // UiService (checked in 7.8.0) cannot bind an existing inventory; both players must edit the same live inventory.
         sender.openInventory(target.getInventory());
         messages.send(sender, messages.key("essentials.invsee.viewing"), Arg.string("player", target.getName()));
     }

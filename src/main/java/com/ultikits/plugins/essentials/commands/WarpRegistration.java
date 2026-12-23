@@ -7,7 +7,6 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.ultikits.plugins.essentials.utils.MessageText;
-import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Component;
 import com.ultikits.ultitools.annotations.command.CmdExecutor;
 import com.ultikits.ultitools.command.BrigadierCommand;
@@ -26,7 +25,6 @@ import java.util.Map;
 abstract class WarpRegistration implements BrigadierCommand {
     @Component
     public static final class TeleportWarp extends WarpRegistration {
-        @Autowired
         public TeleportWarp(WarpCommand executor) {
             super(executor);
         }
@@ -34,7 +32,6 @@ abstract class WarpRegistration implements BrigadierCommand {
 
     @Component
     public static final class DeleteWarp extends WarpRegistration {
-        @Autowired
         public DeleteWarp(DelWarpCommand executor) {
             super(executor);
         }

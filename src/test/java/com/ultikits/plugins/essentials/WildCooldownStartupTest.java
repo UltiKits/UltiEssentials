@@ -12,13 +12,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @UltiToolsTest(UltiEssentials.class)
 class WildCooldownStartupTest {
     @Test
-    void invalidCooldownRefusesRegistrationAndPreservesTheRejectedValue(ServerMock server) throws Exception {
+    void invalidCooldownRefusesRegistrationAndLeavesTheFileUnchanged(ServerMock server) throws Exception {
         var framework = (UltiTools) server.getPluginManager().getPlugin("UltiTools");
         var manager = framework.getPluginManager();
         var loaded = manager.getPluginList().stream().filter(UltiEssentials.class::isInstance).findFirst().orElseThrow();
@@ -44,22 +45,28 @@ class WildCooldownStartupTest {
             public void close() {
             }
         };
-        var logger = Bukkit.getLogger();
-        logger.addHandler(capture);
+        // The framework logs partly outside the server logger, so listen at the root as well.
+        var loggers = List.of(Bukkit.getLogger(), Logger.getLogger(""));
+        loggers.forEach(logger -> logger.addHandler(capture));
         try {
             assertThat(manager.register(UltiEssentials.class)).isFalse();
-        } finally {
-            logger.removeHandler(capture);
-        }
-        assertThat(manager.getPluginList()).noneMatch(module -> module.getPluginName().equals("UltiEssentials"));
-        assertThat(records).anySatisfy(record -> assertThat(record)
-                .contains("ULTI-5004", "refused to load", "features.wild.cooldown", "value -1"));
-        var saved = YamlConfiguration.loadConfiguration(file.toFile());
-        assertThat(saved.getInt("features.wild.cooldown")).isEqualTo(-1);
-        assertThat(saved.getInt("features.wild.max-range")).isEqualTo(10000);
+            assertThat(manager.getPluginList()).noneMatch(module -> module.getPluginName().equals("UltiEssentials"));
+            assertThat(records).anySatisfy(record -> assertThat(record)
+                    .contains("ULTI-5004", "refused to load", "features.wild.cooldown", "value -1"));
+            // The framework validates before it writes missing defaults, so a refusal leaves the file alone.
+            assertThat(file).hasContent(malformed);
 
-        Files.writeString(file, malformed.replace("-1", "0"));
-        assertThat(manager.register(UltiEssentials.class)).isTrue();
+            records.clear();
+            Files.writeString(file, malformed.replace("-1", "0"));
+            assertThat(manager.register(UltiEssentials.class)).isTrue();
+        } finally {
+            loggers.forEach(logger -> logger.removeHandler(capture));
+        }
         assertThat(manager.getPluginList()).anyMatch(module -> module.getPluginName().equals("UltiEssentials"));
+        assertThat(records).as("control: the successful start-up was captured").isNotEmpty();
+        assertThat(records).noneSatisfy(record -> assertThat(record).contains("ignores @Autowired"));
+        var saved = YamlConfiguration.loadConfiguration(file.toFile());
+        assertThat(saved.getInt("features.wild.cooldown")).isZero();
+        assertThat(saved.getInt("features.wild.max-range")).isEqualTo(10000);
     }
 }

@@ -70,7 +70,7 @@ class FlyCommandTest {
     }
 
     @Test
-    void hidesOtherMappingUntilItsPermissionIsGranted() throws CommandSyntaxException {
+    void refusesOtherMappingAndNamesItsPermissionUntilGranted() throws CommandSyntaxException {
         var sender = player(server, "FlySender");
         var target = player(server, "FlyTarget");
         assertThat(sender.hasPermission("ultiessentials.fly")).isTrue();
@@ -79,8 +79,9 @@ class FlyCommandTest {
 
         execute(sender, "fly FlyTarget");
 
-        assertThat(sender.nextMessage()).isEqualTo("§cUnknown command, please enter /fly help for help");
-        assertMessage(sender, "essentials.help.fly");
+        assertThat(sender.nextMessage())
+                .isEqualTo("§7Executing this command requires §fultiessentials.fly.other §7permission");
+        assertThat(sender.nextComponentMessage()).isNull();
         assertThat(sender.getAllowFlight()).isFalse();
         assertThat(target.getAllowFlight()).isFalse();
         assertThat(target.nextComponentMessage()).isNull();

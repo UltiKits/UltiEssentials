@@ -78,7 +78,7 @@ class UltiEssentialsServiceUnloadTest {
     @BeforeEach
     void startWork(ServerMock server) {
         this.server = server;
-        originalContext = module.getContext();
+        originalContext = (SimpleContainer) module.getBeanRegistry();
         if (server.getWorlds().isEmpty()) {
             server.addSimpleWorld("unload_test");
         }

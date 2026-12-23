@@ -9,17 +9,17 @@ An existing list containing the old `broadcast` example is custom and runs uncha
 does not provide `/broadcast`, edit `features.scheduled-commands.commands` in `config/essentials.yml`
 to use `say`, then run `/ul reload UltiEssentials`.
 
-On UltiTools-API 7.1.0, an empty command completion result stays empty instead of falling back
+As of UltiTools-API 7.1.0, an empty command completion result stays empty instead of falling back
 to online player names as Paper could on 6.x; `/unban` in particular suggests only matching active,
 unexpired module bans, including at the server console.
 
-With UltiTools-API 7.1.0's native command parsing, a multi-word value in double quotes is now
+As of UltiTools-API 7.1.0, native command parsing means a multi-word value in double quotes is
 passed as one argument, without the quotes. For example, `/ban <player> "griefing twice"` runs
 with the reason `griefing twice`. See [UltiKits/UltiTools-Reborn#1214](https://github.com/UltiKits/UltiTools-Reborn/issues/1214).
 
 If a player can run a command but lacks permission for the requested branch (for example, `/fly Target`
-without `ultiessentials.fly.other`), UltiTools-API 7.1.0 may report an unknown command and show help
-instead of naming the missing permission; the operation is still refused. See
+without `ultiessentials.fly.other`), the operation is refused and the reply names the missing
+permission. Before UltiTools-API 7.3.0 it reported an unknown command and showed help instead. See
 [UltiKits/UltiTools-Reborn#1216](https://github.com/UltiKits/UltiTools-Reborn/issues/1216).
 
 Player-only commands such as `/recall` and `/armorsee` are still unavailable from the server

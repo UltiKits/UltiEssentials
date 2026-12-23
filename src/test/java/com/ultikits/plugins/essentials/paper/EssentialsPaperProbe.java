@@ -116,7 +116,7 @@ public final class EssentialsPaperProbe extends JavaPlugin {
             services.register(Economy.class, economy, this, ServicePriority.Highest);
             var loader = module.getClass().getClassLoader();
             Class<?> prefixes = loader.loadClass("com.ultikits.plugins.essentials.service.NamePrefixService");
-            Object prefixService = module.getContext().getBean(prefixes);
+            Object prefixService = module.getBeanRegistry().getBean(prefixes);
             prefixes.getMethod("updatePlayer", Player.class).invoke(prefixService, player);
             Team team = getServer().getScoreboardManager().getMainScoreboard().getEntryTeam(player.getName());
             if (team == null || !team.prefix().compact().equals(Component.text("Probe:EssentialsProbe", NamedTextColor.GREEN))) {
@@ -126,7 +126,7 @@ public final class EssentialsPaperProbe extends JavaPlugin {
                 Class<?> punish = loader.loadClass("com.ultikits.plugins.essentials.listener.DeathPunishListener");
                 var event = new PlayerDeathEvent(player, DamageSource.builder(DamageType.GENERIC).build(),
                         new ArrayList<>(), 0, Component.text("Probe death"), true);
-                punish.getMethod("onPlayerDeath", PlayerDeathEvent.class).invoke(module.getContext().getBean(punish), event);
+                punish.getMethod("onPlayerDeath", PlayerDeathEvent.class).invoke(module.getBeanRegistry().getBean(punish), event);
                 if (!withdrawals.equals(java.util.List.of(15.0))) {
                     throw new AssertionError("Expected one 15-coin withdrawal; received " + withdrawals);
                 }

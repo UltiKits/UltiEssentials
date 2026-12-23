@@ -36,7 +36,7 @@ public class EnderseeCommand extends BaseEssentialsCommand {
             return;
         }
 
-        // UiService 7.1.0 cannot bind an existing inventory; both players must edit the same live ender chest.
+        // UiService (checked in 7.8.0) cannot bind an existing inventory; both players must edit the same live ender chest.
         sender.openInventory(target.getEnderChest());
         messages.send(sender, messages.key("essentials.endersee.viewing"), Arg.string("player", target.getName()));
     }

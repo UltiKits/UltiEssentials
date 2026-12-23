@@ -26,15 +26,7 @@ import org.bukkit.block.Chest;
 import org.bukkit.block.DoubleChest;
 import org.bukkit.inventory.Inventory;
 
-import com.google.gson.Gson;
-
-import java.io.File;
-import java.io.IOException;
-import java.io.OutputStreamWriter;
-import java.io.Writer;
 import java.lang.reflect.Field;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -89,9 +81,6 @@ class ChestLockRemovalVerificationTest {
         lenient().when(config.isChestLockEnabled()).thenReturn(true);
         lenient().when(config.isChestLockAdminBypass()).thenReturn(true);
 
-        // Built on first use rather than here: a fixture that writes a document straight into the
-        // store directory (writeUndeletableLockAt) has to land BEFORE the operator's constructor
-        // reads that directory, and the operator is constructed when init() asks for it.
         UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
         lenient().when(plugin.getDataOperator(ChestLockData.class)).thenAnswer(inv -> store());
 
@@ -263,12 +252,8 @@ class ChestLockRemovalVerificationTest {
         void aSurvivingOtherHalfDoesNotReportSuccess() throws Exception {
             Location left = new Location(world, 1, 64, 1);
             Location right = new Location(world, 2, 64, 1);
-            // The right half is stored the way a record written before UltiKits/UltiEssentials#34
-            // was fixed can be: its document name is not its own identity, so the JSON operator
-            // caches it under that name and delById(its uuid) removes nothing -- the real, unstubbed
-            // shape of a delete that matches no row. Written FIRST, because the operator reads the
-            // store directory in its constructor and storeLockAt is what triggers that construction.
-            writeUndeletableLockAt(right);
+            // Only the right half's delete matches no row; the left half's really removes its record.
+            storeUndeletableLockAt(right);
             storeLockAt(left);
             lockService.init();
 
@@ -326,10 +311,7 @@ class ChestLockRemovalVerificationTest {
 
     // === fixtures ===
 
-    /**
-     * The one real operator this test uses, constructed on first request so fixtures written
-     * directly into the store directory are visible to its constructor.
-     */
+    /** The one real operator this test uses, constructed on first request. */
     private SilentlyFailingStore<ChestLockData> store() {
         if (store == null) {
             store = new SilentlyFailingStore<>(tempDir.toFile().getAbsolutePath(), ChestLockData.class);
@@ -399,20 +381,11 @@ class ChestLockRemovalVerificationTest {
         return block;
     }
 
-    /**
-     * Writes a lock record whose document name is not its own identity, so the operator caches it
-     * under that name and {@code delById(uuid)} cannot reach it. No stub: the store really keeps the
-     * row after a delete, which is what a NULL-keyed row did.
-     */
-    private void writeUndeletableLockAt(Location location) throws IOException {
+    /** Stores a lock whose delete matches no row, which is what a NULL-keyed row did. */
+    private void storeUndeletableLockAt(Location location) {
         ChestLockData lock = lockAt(location, owner.getUniqueId(), owner.getName());
-        File dir = tempDir.toFile();
-        assertThat(dir.isDirectory() || dir.mkdirs()).isTrue();
-        try (Writer writer = new OutputStreamWriter(
-                Files.newOutputStream(new File(dir, "legacy-" + lock.getId() + ".json").toPath()),
-                StandardCharsets.UTF_8)) {
-            writer.write(new Gson().toJson(lock));
-        }
+        store().insert(lock);
+        store().ignoreDeletesOf(lock.getId());
     }
 
     @SuppressWarnings("PMD.AvoidAccessibilityAlteration")

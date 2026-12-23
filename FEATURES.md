@@ -29,7 +29,7 @@ for UAT execution and issue reconciliation — the public description of these f
   `## Lifecycle` are `event` rows with no `@EventHandler` site behind them,
   `ultiessentials.lock.protect-whole-container` is an `event` row whose behaviour runs inside every
   `ChestLockListener` handler rather than in one of its own, and `ultiessentials.tpa.clear-on-quit`
-  runs in the same `PlayerQuitListener` handler as `ultiessentials.cleanup.on-quit`, so the 23
+  runs in the same `PlayerQuitListener` handler as `ultiessentials.cleanup.on-quit`, so the 24
   `@EventHandler` sites in the positive control below count handler methods, not all 33 `event` rows: `/ul reload`, an unload and
   start-up are framework-invoked lifecycle steps, not commands this repository maps or config reads,
   so `event` is the closest-fitting Kind.
@@ -96,10 +96,10 @@ rather than an error:
 
 **Positive control:** the line-start form returns `@CmdExecutor` = 42 (classes), `@CmdMapping` =
 59 (formats), `@EventListener` = 12 (classes — 11 in `listener/`, 1 in `commands/BackCommand.java`
-which is simultaneously a command executor and an event listener), `@EventHandler` = 23 (handler
+which is simultaneously a command executor and an event listener), `@EventHandler` = 24 (handler
 methods across those 12 classes; `JoinQuitListener#hideVanishedPlayers` became the 22nd with
 UltiKits/UltiEssentials#32 and `PlayerQuitListener#closeEnderChestViewers` the 23rd with
-UltiKits/UltiEssentials#105), `@Scheduled` = 0, `@ConditionalOnConfig` = 0, `@ConfigEntity` = 5
+UltiKits/UltiEssentials#105; `PlayerQuitListener#onPlayerDeath`, which ends a teleport warmup, is the 24th), `@Scheduled` = 0, `@ConditionalOnConfig` = 0, `@ConfigEntity` = 5
 (classes), `@ConfigEntry` = 79, `@Table` = 4 (`HomeData`, `WarpData`, `BanData`, `ChestLockData`) —
 confirmed by reading `WhitelistCommand.java` directly (6 `@CmdMapping` sites: `add <player>`,
 `remove <player>`, `list`, `on`, `off`, `status` — the largest single-class mapping count in this
@@ -122,13 +122,14 @@ Their player arguments complete online names visible under both Bukkit and modul
 enforced by the framework's own cooldown validator and read from `features.wild.cooldown`, default
 60 seconds, `0` for none, at load and at `/ul reload`; before UltiKits/UltiEssentials#27 the key was
 never read and the cooldown was a fixed 60 seconds, and binding it needs the framework's
-config-bound `@CmdCD` (UltiKits/UltiTools-Reborn#531); the module declares `api-version: 710`), and
+config-bound `@CmdCD` (UltiKits/UltiTools-Reborn#531); the module declares `api-version: 780`), and
 `BackCommand` (`ultiessentials.back`, simultaneously a command executor and, via `@EventListener`,
 an event listener). `RespawnListener` and `JoinQuitListener` back the automatic spawn-teleport
 behaviours.
 
 If Bukkit rejects a teleport, `/spawn`, `/lobby`, `/back`, `/wild`, `/home` and `/warp` report failure.
-A rejected move ends any warmup and invokes only the cancellation callback. A rejected `/wild`
+A rejected move ends any warmup and invokes only the cancellation callback. Dying during a `/home`
+or `/warp` warmup ends it without a teleport or a message (`PlayerQuitListener#onPlayerDeath`). A rejected `/wild`
 move ends the search.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
@@ -310,7 +311,7 @@ the signed 64-bit range. The issuer sees the invalid-duration message and
 examples, and no ban is stored.
 
 Ban reasons consume the remaining text. Double quotes around a reason are optional.
-The three name-ban commands use UltiTools-API 7.1.0 completion providers. If no active
+The three name-ban commands use UltiTools-API completion providers. If no active
 player ban matches, `/unban` offers no ban candidates to players or the server console.
 The framework may still suggest `help`.
 

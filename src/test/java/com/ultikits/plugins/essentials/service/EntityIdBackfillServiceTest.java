@@ -13,6 +13,7 @@ import java.util.Arrays;
 import com.ultikits.plugins.essentials.utils.SilentlyFailingStore;
 import com.ultikits.ultitools.abstracts.data.BaseDataEntity;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.entities.WhereCondition;
 import com.ultikits.ultitools.interfaces.Cached;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.impl.data.json.SimpleJsonDataOperator;
@@ -167,18 +168,17 @@ class EntityIdBackfillServiceTest {
         }
 
         @Test
-        @DisplayName("#69: a legacy entry stored under a file name other than its identity is not reported repaired while an un-keyed copy remains")
+        @DisplayName("#69: a legacy entry the delete by identity does not reach is not reported repaired while an un-keyed copy remains")
         void anUnkeyedCopyLeftBehindIsNotReportedAsRepaired() throws Exception {
             HomeData legacy = home("farm");
-            writeRecordAt("homes", "stored-under-another-name", legacy);
-            SimpleJsonDataOperator<HomeData> operator = operatorOver("homes", HomeData.class);
+            SimpleJsonDataOperator<HomeData> operator = operatorWithUnkeyedCopies("homes", HomeData.class, legacy);
             assertThat(operator.getAll()).hasSize(1);
             assertThat(operator.getAll().get(0).getPersistedId())
                 .as("precondition: the fixture really is a record with no primary key").isNull();
 
             Outcome outcome = backfill.repair(operator, "HomeData");
 
-            // The delete by identity finds no entry under that name, so the un-keyed record is still
+            // The delete by identity does not reach that entry, so the un-keyed record is still
             // there beside the keyed one; counting it as repaired would be the INFO line claiming a
             // repair the store does not hold.
             assertThat(operator.getAll()).filteredOn(r -> r.getPersistedId() == null).hasSize(1);
@@ -261,8 +261,9 @@ class EntityIdBackfillServiceTest {
         @DisplayName("a second run over a mixed store leaves the repaired and the skipped as they were")
         void aSecondRunOverAMixedStoreIsANoOp() throws Exception {
             writeLegacyRecord("homes", home("farm"));
-            writeDuplicateIdentityRecords("homes", home("shared"));
-            SimpleJsonDataOperator<HomeData> operator = operatorOver("homes", HomeData.class);
+            HomeData shared = home("shared");
+            writeLegacyRecord("homes", shared);
+            SimpleJsonDataOperator<HomeData> operator = operatorWithUnkeyedCopies("homes", HomeData.class, shared);
             Outcome first = backfill.repair(operator, "HomeData");
             assertThat(first.repaired()).isEqualTo(1);
             assertThat(first.skipped()).as("the two records sharing one identity").isEqualTo(2);
@@ -283,8 +284,9 @@ class EntityIdBackfillServiceTest {
         @Test
         @DisplayName("records sharing one identity are all left untouched, because deleting one would delete both")
         void recordsSharingAnIdentityAreLeftAlone() throws Exception {
-            writeDuplicateIdentityRecords("homes", home("shared"));
-            SimpleJsonDataOperator<HomeData> operator = operatorOver("homes", HomeData.class);
+            HomeData shared = home("shared");
+            writeLegacyRecord("homes", shared);
+            SimpleJsonDataOperator<HomeData> operator = operatorWithUnkeyedCopies("homes", HomeData.class, shared);
             List<String> before = storeContents("homes");
 
             Outcome outcome = backfill.repair(operator, "HomeData");
@@ -337,8 +339,9 @@ class EntityIdBackfillServiceTest {
         void oneSkippedRecordDoesNotStopTheOthers() throws Exception {
             writeLegacyRecord("homes", home("farm"));
             writeLegacyRecord("homes", home("mine"));
-            writeDuplicateIdentityRecords("homes", home("shared"));
-            SimpleJsonDataOperator<HomeData> operator = operatorOver("homes", HomeData.class);
+            HomeData shared = home("shared");
+            writeLegacyRecord("homes", shared);
+            SimpleJsonDataOperator<HomeData> operator = operatorWithUnkeyedCopies("homes", HomeData.class, shared);
 
             Outcome outcome = backfill.repair(operator, "HomeData");
 
@@ -752,15 +755,6 @@ class EntityIdBackfillServiceTest {
         writeRecordAt(store, record.getId(), record);
     }
 
-    /**
-     * Two documents holding the same identity — the shape a store can reach when a write happened
-     * twice for one logical record. Deleting by identity would take both.
-     */
-    private void writeDuplicateIdentityRecords(String store, UuidKeyedDataEntity record) throws IOException {
-        writeRecordAt(store, record.getId(), record);
-        writeRecordAt(store, record.getId() + "-copy", record);
-    }
-
     private void writeRecordWithKey(String store, UuidKeyedDataEntity record, String key) throws IOException {
         String json = GSON.toJson(record);
         assertThat(json).doesNotContain("\"id\"");
@@ -797,6 +791,27 @@ class EntityIdBackfillServiceTest {
         File dir = tempDir.resolve(store).toFile();
         assertThat(dir.isDirectory() || dir.mkdirs()).isTrue();
         return new SimpleJsonDataOperator<>(dir.getAbsolutePath(), type);
+    }
+
+    /**
+     * A JSON store that also reports an un-keyed copy it holds outside its own keys, so no
+     * delete by identity reaches it. UltiTools-API 7.7.2 and later refuse to open a JSON
+     * table with such a file, so the shape cannot be written to disk; the repair must still not
+     * guess, or claim success, if a store reports it.
+     */
+    private <T extends BaseDataEntity<String>> SimpleJsonDataOperator<T> operatorWithUnkeyedCopies(
+            String store, Class<T> type, T copy) {
+        String json = GSON.toJson(copy);
+        File dir = tempDir.resolve(store).toFile();
+        assertThat(dir.isDirectory() || dir.mkdirs()).isTrue();
+        return new SimpleJsonDataOperator<>(dir.getAbsolutePath(), type) {
+            @Override
+            public List<T> getAll(WhereCondition... conditions) {
+                List<T> all = new ArrayList<>(super.getAll(conditions));
+                all.add(GSON.fromJson(json, type));
+                return all;
+            }
+        };
     }
 
     /**

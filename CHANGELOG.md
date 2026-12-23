@@ -5,7 +5,29 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.0] - 2026-12-24
+
+### Upgrade notes
+
+- Update UltiTools-API to 7.8.0 before replacing the module JAR.
+- 请先把 UltiTools-API 更新到 7.8.0，再替换模块 JAR。
+- On JSON storage, UltiTools-API no longer opens a home, warp, ban or lock table containing a file whose name does not match its record, such as a hand-made `<id>-copy.json`, and this module then does not load. Before upgrading, back up the store and move such files out of it.
+- 使用 JSON 存储时，若家、传送点、封禁或箱锁数据目录中有文件名与记录不符的文件（例如手动复制的 `<id>-copy.json`），UltiTools-API 会拒绝打开该表，本模块也不会加载。升级前请备份数据，并将这类文件移出目录。
+- `/fly`, `/heal`, `/feed`, `/gamemode`, `/invsee`, `/endersee`, `/armorsee`, `/tpa` and `/tpahere` now need the full name of an online player (upper or lower case does not matter). Change scripts and menus that use a shortened name, which could hit another player ([#117](https://github.com/UltiKits/UltiEssentials/issues/117)).
+- `/fly`、`/heal`、`/feed`、`/gamemode`、`/invsee`、`/endersee`、`/armorsee`、`/tpa` 和 `/tpahere` 现在需要填写在线玩家的完整名字（不区分大小写）。请修改使用简写的脚本和菜单，简写以前可能作用到别的玩家（[#117](https://github.com/UltiKits/UltiEssentials/issues/117)）。
+- `/ban` and `/tempban` now refuse a player who has never joined this server, so a name can no longer be banned in advance ([#116](https://github.com/UltiKits/UltiEssentials/issues/116)).
+- `/ban` 和 `/tempban` 现在会拒绝从未进入过本服的玩家，因此不能再预先封禁某个名字（[#116](https://github.com/UltiKits/UltiEssentials/issues/116)）。
+- When you also use UltiMail, install UltiMail 4.0.0 or later; UltiMail 3.0.0 also claims `/recall`.
+- 同时使用 UltiMail 时，请安装 UltiMail 4.0.0 或更高版本；UltiMail 3.0.0 也会占用 `/recall`。
+
+### Changed
+
+- `/tempban` now refuses a duration that ends without a unit, such as `1h30`, or that is too large. Before, the ban could be shorter than intended. Write `1h30m` instead ([#139](https://github.com/UltiKits/UltiEssentials/issues/139), [#145](https://github.com/UltiKits/UltiEssentials/issues/145)).
+- `/tempban` 现在会拒绝结尾缺少单位（如 `1h30`）或过大的时长，此前封禁可能比预期短。请写成 `1h30m`（[#139](https://github.com/UltiKits/UltiEssentials/issues/139)、[#145](https://github.com/UltiKits/UltiEssentials/issues/145)）。
+- On a new installation, no spawn world is set: the server decides where players join and respawn, so beds and respawn anchors work. An existing `config/spawn.yml` keeps its setting ([#113](https://github.com/UltiKits/UltiEssentials/issues/113)).
+- 新安装默认不指定出生点世界，进服和重生位置由服务器决定，床和重生锚可以正常使用。已有的 `config/spawn.yml` 保持原设置（[#113](https://github.com/UltiKits/UltiEssentials/issues/113)）。
+- Ban reasons can contain several words without quotes ([#118](https://github.com/UltiKits/UltiEssentials/issues/118)).
+- 封禁理由可以直接写多个词，不用加引号（[#118](https://github.com/UltiKits/UltiEssentials/issues/118)）。
 
 ### Compatibility
 
@@ -15,11 +37,21 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 有命令权限但缺少分支权限（例如 `/fly <player>`）时，回复现在会指出缺少的权限，不再提示未知命令。3.0.0 的这项限制已解除（[UltiKits/UltiTools-Reborn#1216](https://github.com/UltiKits/UltiTools-Reborn/issues/1216)）。
 - A negative `features.wild.cooldown` still refuses the module at load, but the framework no longer adds missing settings to `essentials.yml` before refusing.
 - `features.wild.cooldown` 为负数时仍拒绝加载模块，但框架不再在拒绝前向 `essentials.yml` 补写缺失的设置。
-- On JSON storage, UltiTools-API no longer opens a home, warp, ban or lock table containing a file whose name does not match its record, such as a hand-made `<id>-copy.json`, and this module then does not load. Before upgrading, back up the store and move such files out of it.
-- 使用 JSON 存储时，若家、传送点、封禁或箱锁数据目录中有文件名与记录不符的文件（例如手动复制的 `<id>-copy.json`），UltiTools-API 会拒绝打开该表，本模块也不会加载。升级前请备份数据，并将这类文件移出目录。
 
 ### Fixed
 
+- `/wild` no longer puts players outside the world border or on top of the Nether roof ([#114](https://github.com/UltiKits/UltiEssentials/issues/114), [#115](https://github.com/UltiKits/UltiEssentials/issues/115)).
+- `/wild` 不再把玩家传送到世界边界外或下界顶层上方（[#114](https://github.com/UltiKits/UltiEssentials/issues/114)、[#115](https://github.com/UltiKits/UltiEssentials/issues/115)）。
+- A teleport cancelled by another plugin is now reported as failed instead of successful, and a teleport request stays open so it can be accepted again until it expires ([#121](https://github.com/UltiKits/UltiEssentials/issues/121)).
+- 被其他插件取消的传送现在提示失败，不再提示成功；传送请求会保留，过期前可以再次接受（[#121](https://github.com/UltiKits/UltiEssentials/issues/121)）。
+- `/tpaccept` now checks again whether teleports between worlds are allowed ([#127](https://github.com/UltiKits/UltiEssentials/issues/127)).
+- `/tpaccept` 现在会再次检查是否允许跨世界传送（[#127](https://github.com/UltiKits/UltiEssentials/issues/127)）。
+- `/unban` finds a player's ban whatever the capitalization of the name ([#120](https://github.com/UltiKits/UltiEssentials/issues/120)).
+- `/unban` 查找封禁时不再区分名字大小写（[#120](https://github.com/UltiKits/UltiEssentials/issues/120)）。
+- Tab completion now offers visible players, game modes and your own homes, puts quotes around warp names with spaces, and no longer suggests IP addresses for `/unban` ([#98](https://github.com/UltiKits/UltiEssentials/issues/98), [#119](https://github.com/UltiKits/UltiEssentials/issues/119), [#128](https://github.com/UltiKits/UltiEssentials/issues/128)).
+- Tab 补全现在会给出可见的玩家、游戏模式和自己的家，给含空格的传送点名加上引号，`/unban` 不再提示 IP 地址（[#98](https://github.com/UltiKits/UltiEssentials/issues/98)、[#119](https://github.com/UltiKits/UltiEssentials/issues/119)、[#128](https://github.com/UltiKits/UltiEssentials/issues/128)）。
+- Name prefixes: two players can no longer end up sharing one title, a reload no longer removes other members from a prefix team, and prefixes come back after a team is recreated ([#122](https://github.com/UltiKits/UltiEssentials/issues/122), [#129](https://github.com/UltiKits/UltiEssentials/issues/129), [#130](https://github.com/UltiKits/UltiEssentials/issues/130), [#144](https://github.com/UltiKits/UltiEssentials/issues/144)).
+- 名字前缀：两名玩家不会再共用同一个称号；重载不再把其他成员移出前缀队伍；队伍被重建后前缀会恢复（[#122](https://github.com/UltiKits/UltiEssentials/issues/122)、[#129](https://github.com/UltiKits/UltiEssentials/issues/129)、[#130](https://github.com/UltiKits/UltiEssentials/issues/130)、[#144](https://github.com/UltiKits/UltiEssentials/issues/144)）。
 - Dying during a `/home` or `/warp` countdown now ends it. The countdown does not resume after respawn, and a new one can start at once.
 - 在 `/home` 或 `/warp` 倒计时中死亡会结束倒计时。重生后不会继续传送，并可立即重新开始。
 

@@ -41,7 +41,7 @@ import java.util.function.Consumer;
  * teardown runs {@link #onUnregister()} first, which
  * stops every repeating task this module started (UltiKits/UltiEssentials#43) and every pending
  * teleport request's expiry (UltiKits/UltiEssentials#51), and then the
- * framework's command and listener unregistration. In 7.1.0 {@code /upm uninstall} only queues
+ * framework's command and listener unregistration. {@code /upm uninstall} only queues
  * removal for the next restart.
  * </p>
  *
@@ -77,7 +77,7 @@ public class UltiEssentials extends UltiToolsPlugin {
      * 为 #34 修复之前写入的记录补上缺失的主键；失败只记录日志，不阻止模块启用，下次启动会重试。
      */
     private void repairStoredPrimaryKeys() {
-        EntityIdBackfillService repair = getContext().getBean(EntityIdBackfillService.class);
+        EntityIdBackfillService repair = getBeanRegistry().getBean(EntityIdBackfillService.class);
         if (repair == null) {
             getLogger().warn(MessageText.fallback(messages, "essentials.log.repair_unavailable"));
             return;
@@ -99,7 +99,7 @@ public class UltiEssentials extends UltiToolsPlugin {
      * 启动与每次重载时，对运维文件中仍残留的已删除配置项各报一条警告。
      */
     private void warnAboutRemovedSettings() {
-        for (String warning : RemovedConfigKeys.warningsFor(getContext().getBean(EssentialsConfig.class), messages)) {
+        for (String warning : RemovedConfigKeys.warningsFor(getBeanRegistry().getBean(EssentialsConfig.class), messages)) {
             getLogger().warn(warning);
         }
     }
@@ -220,10 +220,10 @@ public class UltiEssentials extends UltiToolsPlugin {
      */
     @SuppressWarnings("PMD.AvoidCatchingGenericException") // deliberate cleanup barrier -- see javadoc above
     private <T> Throwable shutdownService(Throwable previousFailure, Class<T> type, Consumer<T> shutdown) {
-        if (getContext() == null) {
+        if (getBeanRegistry() == null) {
             return previousFailure;
         }
-        T service = getContext().getBean(type);
+        T service = getBeanRegistry().getBean(type);
         if (service == null) {
             return collect(previousFailure, new IllegalStateException("The unload could not reach "
                     + type.getSimpleName() + "; any repeating task it started is still running"));
@@ -273,7 +273,7 @@ public class UltiEssentials extends UltiToolsPlugin {
      * framework logs its partial line instead of its success line (UltiKits/UltiEssentials#66,
      * UltiKits/UltiTools-Reborn#529).
      * <p>
-     * No {@code getContext() == null} guard here, unlike {@link #shutdownService}, and the asymmetry
+     * No {@code getBeanRegistry() == null} guard here, unlike {@link #shutdownService}, and the asymmetry
      * is deliberate: {@code pluginList.add} has one call site, inside
      * {@code PluginManager#onPluginRegistered}, reached only after the container is assembled, so
      * every instance the framework reloads has one. {@code unregisterSelf()} is different -- it is
@@ -291,7 +291,7 @@ public class UltiEssentials extends UltiToolsPlugin {
      * @param report the report of the reload this is part of
      */
     private <T> void reloadService(Class<T> type, Consumer<T> reload, ReloadReport report) {
-        T service = getContext().getBean(type);
+        T service = getBeanRegistry().getBean(type);
         Arg serviceName = Arg.string("service", type.getSimpleName());
         if (service == null) {
             getLogger().warn(MessageText.fallback(messages, "essentials.log.reload_unreachable", serviceName));

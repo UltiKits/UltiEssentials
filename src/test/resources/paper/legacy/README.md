@@ -20,6 +20,6 @@ from the server console. The writer inserts one synthetic home, warp, inactive b
 container lock through the old module's data operators, then checks all 43 stored fields.
 Stop Paper cleanly and copy `plugins/UltiTools/sqliteDB/UltiEssentials.db`.
 
-`UltiEssentialsServerIT` installs this unchanged database into a blank 7.1.0 server before
+`UltiEssentialsServerIT` installs this unchanged database into a blank 7.8.0 server before
 the module loads and re-reads the four rows by primary key. It checks both identifiers and
 every stored field against the same values used to generate the fixture.

@@ -167,7 +167,7 @@ class WildCooldownBindingTest {
     }
 
     @Test
-    void wildIsBoundWithoutALiteralAndModuleDeclaresApi710() throws Exception {
+    void wildIsBoundWithoutALiteralAndModuleDeclaresApi780() throws Exception {
         CmdCD cooldown = WildCommand.class.getMethod("wildTeleport", Player.class).getAnnotation(CmdCD.class);
         assertThat(cooldown).isNotNull();
         assertThat(cooldown.config()).isEqualTo(EssentialsConfig.class);
@@ -176,7 +176,7 @@ class WildCooldownBindingTest {
         try (var input = WildCooldownBindingTest.class.getResourceAsStream("/plugin.yml")) {
             assertThat(input).isNotNull();
             var yaml = YamlConfiguration.loadConfiguration(new InputStreamReader(input, StandardCharsets.UTF_8));
-            assertThat(yaml.getInt("api-version")).isEqualTo(710);
+            assertThat(yaml.getInt("api-version")).isEqualTo(780);
         }
     }
 

@@ -11,6 +11,10 @@ import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -163,6 +167,43 @@ class TeleportServiceTest {
         assertThat(player.getLocation()).isEqualTo(destination);
         assertThat(completed).containsExactly(destination);
         assertThat(isPending()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void dyingEndsTheWarmupInsteadOfTeleportingAfterRespawn(boolean cancelOnMove) {
+        List<Player> completed = new ArrayList<>();
+        service.teleport(player, destination, 2, cancelOnMove, completed::add, null);
+        time.advanceTicks(1);
+        assertMessage("warmup", Arg.number("seconds", 2));
+
+        player.setHealth(0);
+        assertThat(player.isDead()).isTrue();
+        assertThat(isPending()).isFalse();
+        player.respawn();
+        player.setLocation(start);
+        time.advanceTicks(60);
+
+        assertThat(completed).isEmpty();
+        assertThat(player.getLocation()).isEqualTo(start);
+        assertThat(service.teleport(player, destination, 1, cancelOnMove)).isEqualTo(TeleportResult.WARMUP_STARTED);
+        time.advanceTicks(21);
+        assertThat(player.getLocation()).isEqualTo(destination);
+    }
+
+    @Test
+    void aCancelledDeathKeepsTheWarmup(ServerMock server) {
+        var plugin = server.getPluginManager().getPlugin("UltiTools");
+        var undying = new Listener() { };
+        server.getPluginManager().registerEvent(PlayerDeathEvent.class, undying, EventPriority.NORMAL,
+                (listener, event) -> ((PlayerDeathEvent) event).setCancelled(true), plugin);
+        try {
+            service.teleport(player, destination, 1, false);
+            player.setHealth(0);
+            assertThat(isPending()).isTrue();
+        } finally {
+            HandlerList.unregisterAll(undying);
+        }
     }
 
     private boolean isPending() {

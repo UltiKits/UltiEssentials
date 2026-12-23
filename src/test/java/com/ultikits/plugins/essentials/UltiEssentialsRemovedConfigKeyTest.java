@@ -262,7 +262,7 @@ class UltiEssentialsRemovedConfigKeyTest {
             tab.save(tabBarFile.toFile());
             boot(Files.readString(configFile));
             assertNoModuleWarnings();
-            var config = module().getContext().getBean(TabBarConfig.class);
+            var config = module().getBeanRegistry().getBean(TabBarConfig.class);
             assertThat(config.getHeader()).isEqualTo(header);
             assertThat(config.getFooter()).isEqualTo(footer);
             var viewer = new PlayerMock(server, "TabViewer") {
@@ -275,7 +275,7 @@ class UltiEssentialsRemovedConfigKeyTest {
             viewer.setLocale(Locale.US);
             server.addPlayer(viewer);
             try {
-                module().getContext().getBean(TabBarListener.class).updateTabBar(viewer);
+                module().getBeanRegistry().getBean(TabBarListener.class).updateTabBar(viewer);
                 assertThat(viewer.getPlayerListHeader()).isEqualTo(blank ? "" : "§6=== Server Name ===");
                 assertThat(viewer.getPlayerListFooter()).isEqualTo(blank ? "" : "§7Online: §e1§7/§e" + server.getMaxPlayers());
             } finally {
@@ -294,11 +294,11 @@ class UltiEssentialsRemovedConfigKeyTest {
     }
 
     private EssentialsConfig config() {
-        return module().getContext().getBean(EssentialsConfig.class);
+        return module().getBeanRegistry().getBean(EssentialsConfig.class);
     }
 
     private Messages messages() {
-        return module().getContext().getBean(Messages.class);
+        return module().getBeanRegistry().getBean(Messages.class);
     }
 
     private boolean restart(String yaml) throws Exception {
@@ -339,7 +339,7 @@ class UltiEssentialsRemovedConfigKeyTest {
     }
 
     private Objective sidebar(PlayerMock player) {
-        module().getContext().getBean(ScoreboardService.class).enableScoreboard(player);
+        module().getBeanRegistry().getBean(ScoreboardService.class).enableScoreboard(player);
         return Objects.requireNonNull(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR));
     }
 

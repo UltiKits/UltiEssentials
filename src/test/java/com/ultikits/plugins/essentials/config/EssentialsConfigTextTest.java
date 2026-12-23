@@ -131,7 +131,7 @@ class EssentialsConfigTextTest {
             Files.writeString(override, TITLE + ": '" + value + "'\n");
             assertThat(module.reloadWithReport().isPartial()).isFalse();
 
-            Messages messages = module.getContext().getBean(Messages.class);
+            Messages messages = module.getBeanRegistry().getBean(Messages.class);
             assertThat(ConfigTextDefaults.builtIn(TITLE, value)).isFalse();
             assertThat(ConfigTextDefaults.render(messages, Audience.empty(), TITLE, value)).isEqualTo(Component.text(value));
             assertThat(ConfigTextDefaults.render(messages, Audience.empty(), TITLE, "&6&l服务器信息"))
@@ -149,7 +149,7 @@ class EssentialsConfigTextTest {
 
     @Test
     void freshFileShipsOnlyDayAndNightAliases() {
-        assertThat(module.getContext().getBean(EssentialsConfig.class).getCommandAliases())
+        assertThat(module.getBeanRegistry().getBean(EssentialsConfig.class).getCommandAliases())
                 .containsExactlyInAnyOrderEntriesOf(Map.of("day", "time set day", "night", "time set night"));
         var disk = YamlConfiguration.loadConfiguration(file("essentials.yml").toFile());
         assertThat(disk.getConfigurationSection(ALIAS_PATH).getKeys(false)).containsExactlyInAnyOrder("day", "night");
@@ -169,7 +169,7 @@ class EssentialsConfigTextTest {
         useFallback("zh");
         assertThat(module.reloadWithReport().isPartial()).isFalse();
 
-        var observed = module.getContext().getBean(EssentialsConfig.class).getCommandAliases();
+        var observed = module.getBeanRegistry().getBean(EssentialsConfig.class).getCommandAliases();
         ALIASES.forEach((alias, command) -> assertThat(observed).containsEntry(alias, command));
         assertThat(observed).containsEntry("day", "time set day").containsEntry("night", "time set night");
         assertThat(aliasBlock(Files.readString(path))).isEqualTo(injected.toString());

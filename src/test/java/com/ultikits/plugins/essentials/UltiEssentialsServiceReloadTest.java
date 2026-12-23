@@ -95,7 +95,7 @@ class UltiEssentialsServiceReloadTest {
     void setUp(ServerMock server) throws Exception {
         this.server = server;
         time = new TestTime(server);
-        originalContext = module.getContext();
+        originalContext = (SimpleContainer) module.getBeanRegistry();
         settings = Path.of(module.getResourceFolderPath(), "config", "essentials.yml");
         original = Files.readString(settings);
         var framework = (JavaPlugin) server.getPluginManager().getPlugin("UltiTools");

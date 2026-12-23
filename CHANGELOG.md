@@ -5,6 +5,24 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Compatibility
+
+- Requires UltiTools-API 7.8.0 or later. An older framework refuses to load this build.
+- 需要 UltiTools-API 7.8.0 或更高版本。旧版框架会拒绝加载此版本。
+- If the sender can run a command but lacks permission for a branch, such as `/fly <player>`, the reply now names the missing permission instead of reporting an unknown command. This resolves the 3.0.0 limitation ([UltiKits/UltiTools-Reborn#1216](https://github.com/UltiKits/UltiTools-Reborn/issues/1216)).
+- 有命令权限但缺少分支权限（例如 `/fly <player>`）时，回复现在会指出缺少的权限，不再提示未知命令。3.0.0 的这项限制已解除（[UltiKits/UltiTools-Reborn#1216](https://github.com/UltiKits/UltiTools-Reborn/issues/1216)）。
+- A negative `features.wild.cooldown` still refuses the module at load, but the framework no longer adds missing settings to `essentials.yml` before refusing.
+- `features.wild.cooldown` 为负数时仍拒绝加载模块，但框架不再在拒绝前向 `essentials.yml` 补写缺失的设置。
+- On JSON storage, UltiTools-API no longer opens a home, warp, ban or lock table containing a file whose name does not match its record, such as a hand-made `<id>-copy.json`, and this module then does not load. Before upgrading, back up the store and move such files out of it.
+- 使用 JSON 存储时，若家、传送点、封禁或箱锁数据目录中有文件名与记录不符的文件（例如手动复制的 `<id>-copy.json`），UltiTools-API 会拒绝打开该表，本模块也不会加载。升级前请备份数据，并将这类文件移出目录。
+
+### Fixed
+
+- Dying during a `/home` or `/warp` countdown now ends it. The countdown does not resume after respawn, and a new one can start at once.
+- 在 `/home` 或 `/warp` 倒计时中死亡会结束倒计时。重生后不会继续传送，并可立即重新开始。
+
 ## [3.0.0] - 2026-12-07
 
 ### Compatibility

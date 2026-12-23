@@ -11,13 +11,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.util.ArrayList;
 import java.util.UUID;
 
 /**
- * Listener for cleaning up player data when they quit.
+ * Listener for cleaning up player data when they quit, and for ending a teleport warmup on death.
  */
 @EventListener
 public class PlayerQuitListener implements Listener {
@@ -45,6 +46,18 @@ public class PlayerQuitListener implements Listener {
         // task, instead of leaving the other party's request "busy" until it times out
         // (UltiKits/UltiEssentials#30).
         tpaService.onPlayerQuit(uuid);
+    }
+
+    /**
+     * Ends the player's {@code /home} or {@code /warp} warmup when they die. As of UltiTools-API
+     * 7.3.0 a repeating entity task survives death and respawn, so the countdown would otherwise
+     * resume and take the respawned player to the destination. A cancelled death changes nothing.
+     *
+     * @param event the death event
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerDeath(PlayerDeathEvent event) {
+        teleportService.cancelTeleport(event.getEntity().getUniqueId());
     }
 
     /**

@@ -40,7 +40,7 @@ class UltiEssentialsTest {
 
     @BeforeEach
     void setUp() {
-        originalContainer = plugin.getContext();
+        originalContainer = (SimpleContainer) plugin.getBeanRegistry();
         container = new SimpleContainer();
         container.registerType(EntityIdBackfillService.class, mock(EntityIdBackfillService.class));
         container.registerType(ScheduledCommandService.class, mock(ScheduledCommandService.class));

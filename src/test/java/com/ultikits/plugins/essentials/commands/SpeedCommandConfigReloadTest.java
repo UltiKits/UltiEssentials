@@ -47,7 +47,7 @@ class SpeedCommandConfigReloadTest {
             yaml.set("features.speed.max-speed", 3);
             yaml.save(path.toFile());
             assertThat(server.dispatchCommand(server.getConsoleSender(), "ul reload UltiEssentials")).isTrue();
-            assertThat(module.getContext().getBean(EssentialsConfig.class)).isSameAs(config);
+            assertThat(module.getBeanRegistry().getBean(EssentialsConfig.class)).isSameAs(config);
             assertThat(config.getSpeedMaxSpeed()).isEqualTo(3);
 
             player.setWalkSpeed(0.4f);

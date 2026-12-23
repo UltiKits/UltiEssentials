@@ -47,7 +47,7 @@ class DocumentedNamesTest {
     @DisplayName("Staff recall documents the UltiMail conflict and the scope of the feature switch (#112)")
     void staffRecallOwnershipIsDocumented() throws Exception {
         String recall = read("README.md").split("### Staff recall", 2)[1].split("\n##", 2)[0];
-        assertThat(recall).contains("UltiEssentials 3.0.0", "UltiMail 3.0.0", "UltiTools-API 7.1.0",
+        assertThat(recall).contains("UltiEssentials 3.0.0", "UltiMail 3.0.0", "UltiTools-API 7.8.0",
                 "The first module to register wins and the other recall command fails to register",
                 "If UltiMail loads first, `/recall` can act on notifications",
                 "`/mail recall`", "`features.recall.enabled`", "does not release `/recall`");

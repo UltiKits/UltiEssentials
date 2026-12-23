@@ -8,8 +8,10 @@ import com.ultikits.ultitools.utils.ReflectionUtil;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -56,6 +58,7 @@ public class SilentlyFailingStore<T extends BaseDataEntity<String>> extends Simp
     private final Class<T> entityType;
     private final Map<String, String> lastHandedOut = new ConcurrentHashMap<>();
     private boolean ignoreDeletes;
+    private final Set<String> undeletable = new HashSet<>();
     private boolean ignoreUpdates;
     private int deleteAttempts;
     private int conditionDeleteAttempts;
@@ -72,6 +75,13 @@ public class SilentlyFailingStore<T extends BaseDataEntity<String>> extends Simp
      */
     public void ignoreDeletes() {
         this.ignoreDeletes = true;
+    }
+
+    /**
+     * Makes a delete of this one id a silent no-op, while every other record can still be deleted.
+     */
+    public void ignoreDeletesOf(String id) {
+        this.undeletable.add(id);
     }
 
     /**
@@ -107,7 +117,7 @@ public class SilentlyFailingStore<T extends BaseDataEntity<String>> extends Simp
     @Override
     public synchronized void delById(Object id) {
         deleteAttempts++;
-        if (ignoreDeletes) {
+        if (ignoreDeletes || undeletable.contains(String.valueOf(id))) {
             return;
         }
         super.delById(id);

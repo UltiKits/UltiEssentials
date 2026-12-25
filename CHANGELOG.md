@@ -5,6 +5,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- A banned player can no longer join while the ban lookup fails. If either the player or the IP lookup fails, the login is refused with "The server cannot complete your login right now. Please try again in a few minutes.", and the console logs one line with the player name and the reason. This also means that, with `features.ban.enabled` on, players who are not banned cannot join while the database is unavailable. Once it is back they just reconnect; no restart is needed ([#153](https://github.com/UltiKits/UltiEssentials/issues/153)).
+- 封禁查询失败时，被封禁的玩家不能再进服。玩家或 IP 任一查询失败，都会拒绝登录并提示“服务器暂时无法完成登录，请过几分钟再试。”，控制台记录一行，写明玩家名和原因。这也意味着 `features.ban.enabled` 开启时，数据库不可用期间没有被封禁的玩家也进不来；数据库恢复后重新连接即可，不用重启服务器（[#153](https://github.com/UltiKits/UltiEssentials/issues/153)）。
+
 ## [4.0.1] - 2026-12-25
 
 Requires UltiTools-API 7.8.0 or later. When updating from a version before 4.0.0, first read each of these changelog sections that is newer than your version, in this order:

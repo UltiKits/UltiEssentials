@@ -157,7 +157,8 @@ gated by `features.home.enabled`, backed by `HomeService` and the persisted `Hom
 to empty or over 32 characters is rejected. The per-player home limit is resolved by checking
 `ultiessentials.home.unlimited` first, then walking `ultiessentials.home.max.<100..1>` permission nodes
 downward, then falling back to `home.default-max-homes` — unlimited beats any numbered node, and the
-highest-numbered `max.<n>` node a player holds wins, not the sum of any nodes they hold.
+highest-numbered `max.<n>` node a player holds wins, not the sum of any nodes they hold. `/sethome` and
+`/homes` show an unlimited limit as `unlimited` (`无限`), not as a number.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -167,7 +168,7 @@ highest-numbered `max.<n>` node a player holds wins, not the sum of any nodes th
 | ultiessentials.home.set-named.outcome-verified | Re-running `/sethome <name>` on an existing home re-queries the stored record afterwards and compares the location it would teleport to with the sender's position — the constructed location, so facing direction counts too, reporting a distinct failure when the move did not reach the store instead of confirming a move that would still teleport the player to the old location | command | `/sethome <existing name>` | ultiessentials.sethome | player | player | brief | HomeService#setHome |
 | ultiessentials.home.set-named | Create or update a specific named home at the sender's current position, refusing if the sender is at their per-permission home limit and the name does not already exist | command | `/sethome <name>` | ultiessentials.sethome | player | player | brief | SetHomeCommand#setHome |
 | ultiessentials.home.delete | Delete a home by name, reporting success only once the record is confirmed gone from the store (re-queried after the delete, because the framework's `delById` returns no affected-row count) and the not-found message otherwise. Three outcomes, not two: a record that is still there after the attempt is reported differently from one that was never there, because "no such record" tells the operator to stop looking while the record is still in force. | command | `/delhome <name>` (aliases `/deletehome`, `/rmhome`) | ultiessentials.delhome | player | player | brief | DelHomeCommand#deleteHome |
-| ultiessentials.home.list | List every home the sender owns, with world and rounded (int-truncated) coordinates, header showing the current count against the resolved limit | command | `/homes` (alias `/homelist`) | ultiessentials.homes | player | player | brief | HomesCommand#listHomes |
+| ultiessentials.home.list | List every home the sender owns, with world and rounded (int-truncated) coordinates, header showing the current count against the resolved limit, or the word `unlimited` for an unlimited one | command | `/homes` (alias `/homelist`) | ultiessentials.homes | player | player | brief | HomesCommand#listHomes |
 
 ## Warps
 

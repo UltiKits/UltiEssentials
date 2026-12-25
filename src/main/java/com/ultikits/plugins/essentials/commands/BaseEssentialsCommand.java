@@ -4,6 +4,7 @@ import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
 import net.kyori.adventure.audience.Audience;
@@ -47,6 +48,13 @@ public abstract class BaseEssentialsCommand extends BaseCommandExecutor {
         } else {
             sender.sendMessage(render.apply(sender));
         }
+    }
+
+    /** Returns the home limit as a message argument: the number, or the word for an unlimited one. */
+    protected Arg homeLimit(String name, int maxHomes) {
+        return maxHomes == Integer.MAX_VALUE
+                ? Arg.text(name, Text.of(messages.key("essentials.home.unlimited")))
+                : Arg.number(name, maxHomes);
     }
 
     /**

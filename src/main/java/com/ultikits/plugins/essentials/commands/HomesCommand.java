@@ -43,7 +43,7 @@ public class HomesCommand extends BaseEssentialsCommand {
         
         messages.send(player, messages.key("essentials.homes.layout"),
                 Arg.text("title", Text.of(messages.key("essentials.homes.header"))),
-                Arg.number("count", homes.size()), Arg.number("max", maxHomes));
+                Arg.number("count", homes.size()), homeLimit("max", maxHomes));
         
         if (homes.isEmpty()) {
             player.sendMessage(Component.text().color(NamedTextColor.GRAY)

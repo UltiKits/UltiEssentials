@@ -68,7 +68,7 @@ Both commands accept players and console. Use numeric addresses only, without ho
 
 When `features.ban.enabled` is off, UltiEssentials stops creating new player and IP bans and stops enforcing its bans at login. Staff can still list existing bans with `/banlist` and lift them with `/unban` or `/unbanip`.
 
-While `features.ban.enabled` is on, a player can join only after both ban lookups (player and IP address) succeed. If a lookup fails, for example because the database goes down while the server is running, nobody can join, including players who are not banned. They see "The server cannot complete your login right now. Please try again in a few minutes.", and the console logs one line per refused login with the player name and the reason. Once the database is back, players just reconnect; no restart is needed.
+While `features.ban.enabled` is on, a player can join only after both ban lookups (player and IP address) succeed. If a lookup fails, for example because the database goes down while the server is running, nobody can join, including players who are not banned. They see "The server cannot complete your login right now. Please try again in a few minutes.", and the console logs one line per refused login with the player name and the reason. If the database stops responding in the middle of a lookup, the server may instead disconnect the player after about 30 seconds with its own login timeout message. The database connection pool may also log its own warnings. Once the database is back, players just reconnect; no restart is needed.
 
 The existing `features.ban.broadcast-ban` and `features.ban.broadcast-unban` switches govern the announcements (which contain the IP address); the issuer always receives confirmation. Set them to `false` if addresses must not be shown to other players. `/unbanip` deactivates every matching record, including a legacy record that also carries a player UUID; independent player bans without that address remain. It reports a surviving module record as failure, not as success or not-banned.
 
@@ -78,7 +78,7 @@ These commands never change the separate vanilla IP ban list. A remaining vanill
 
 关闭 `features.ban.enabled` 后，UltiEssentials 不再创建新的玩家或 IP 封禁，也不再在登录时执行本模块的封禁。管理员仍可用 `/banlist` 查看现有封禁，并用 `/unban` 或 `/unbanip` 解除封禁。
 
-`features.ban.enabled` 开启时，玩家和 IP 两次封禁查询都成功，玩家才能进服。只要有一次查询失败（例如服务器运行期间数据库中断），所有玩家都进不来，包括没有被封禁的玩家。玩家会看到“服务器暂时无法完成登录，请过几分钟再试。”，控制台为每次被拒绝的登录记录一行，写明玩家名和原因。数据库恢复后，玩家重新连接即可，不用重启服务器。
+`features.ban.enabled` 开启时，玩家和 IP 两次封禁查询都成功，玩家才能进服。只要有一次查询失败（例如服务器运行期间数据库中断），所有玩家都进不来，包括没有被封禁的玩家。玩家会看到“服务器暂时无法完成登录，请过几分钟再试。”，控制台为每次被拒绝的登录记录一行，写明玩家名和原因。如果数据库在查询途中停止响应，服务器可能在约 30 秒后按登录超时断开，玩家看到的是服务器自己的超时提示。数据库连接池也可能输出自己的警告。数据库恢复后，玩家重新连接即可，不用重启服务器。
 
 ### Staff recall / 管理员召回
 
@@ -311,11 +311,23 @@ UltiEssentials 自带英文和简体中文。把 `plugins/UltiTools/config.yml` 
 
 Do not rename or hand-edit the framework-owned JSON data files. The start-up primary-key repair expects a legacy record's filename to be `<uuid>.json`, where `uuid` is the identity stored in that record. If a file was manually renamed before the repair runs, the repair can leave the un-keyed original alongside a new keyed copy. It reports zero repaired for that identity; later starts warn that records share an identity, and homes or warps may be listed twice (UltiKits/UltiEssentials#71). This is not a supported way to rename a home or warp.
 
-Take a backup before upgrading or repairing legacy data, and leave data filenames unchanged. If files have already been renamed, stop the server, back up the affected store, and restore a known-good backup with its original filenames before restarting. Setting `features.data-repair.enabled: false` in `config/essentials.yml` before the next start holds off the JSON repair while you investigate; it does not remove duplicates or make un-keyed records updateable or deletable.
+Take a backup before upgrading or repairing legacy data, and leave data filenames unchanged. Stop the server first, then back up the store that `datasource.type` in `plugins/UltiTools/config.yml` selects:
+
+- JSON: copy the whole `plugins/UltiTools/data/UltiEssentials/` folder, including hidden files.
+- SQLite: copy `plugins/UltiTools/sqliteDB/UltiEssentials.db`. If `UltiEssentials.db-wal` is still there after the server has stopped, copy it together with the database.
+- MySQL: export the database with a MySQL tool such as `mysqldump`; copying the server folder does not include it.
+
+If files have already been renamed, stop the server, back up the affected store, and restore a known-good backup with its original filenames before restarting. Setting `features.data-repair.enabled: false` in `config/essentials.yml` before the next start holds off the JSON repair while you investigate; it does not remove duplicates or make un-keyed records updateable or deletable.
 
 不要重命名或手动编辑框架管理的 JSON 数据文件。启动主键修复要求旧记录的文件名为 `<uuid>.json`，其中 `uuid` 是记录内部保存的标识。若修复前手动改过文件名，修复可能留下原来的无主键记录，同时写入一份带主键的副本。该标识的修复计数为零；之后启动会警告多条记录共用标识，家或地标点可能重复列出（UltiKits/UltiEssentials#71）。这不是受支持的家或地标点改名方式。
 
-升级或修复旧数据前先备份，不要改动数据文件名。若已经改名，先停服并备份受影响的数据存储，再从保留原始文件名的可靠备份恢复，然后重启。排查期间可在下次启动前将 `config/essentials.yml` 的 `features.data-repair.enabled` 设为 `false`，暂缓 JSON 修复；该设置不会删除重复记录，也不会让缺少主键的记录变得可以更新或删除。
+升级或修复旧数据前先备份，不要改动数据文件名。请先停服，再按 `plugins/UltiTools/config.yml` 中 `datasource.type` 选择的存储备份：
+
+- JSON：完整复制 `plugins/UltiTools/data/UltiEssentials/` 文件夹，包括隐藏文件。
+- SQLite：复制 `plugins/UltiTools/sqliteDB/UltiEssentials.db`。停服后如果仍有 `UltiEssentials.db-wal`，要和数据库文件一起复制。
+- MySQL：用 `mysqldump` 等 MySQL 工具另外导出；复制服务器文件夹不包含这些数据。
+
+若已经改名，先停服并备份受影响的数据存储，再从保留原始文件名的可靠备份恢复，然后重启。排查期间可在下次启动前将 `config/essentials.yml` 的 `features.data-repair.enabled` 设为 `false`，暂缓 JSON 修复；该设置不会删除重复记录，也不会让缺少主键的记录变得可以更新或删除。
 
 ## 📄 开源协议
 

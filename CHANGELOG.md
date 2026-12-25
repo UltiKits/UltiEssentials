@@ -22,13 +22,13 @@ Requires UltiTools-API 7.8.0 or later. When updating from a version before 4.0.0
 What server owners will notice after updating:
 
 - The death penalty message can show smaller amounts than before, or not appear at all. It now names only the money and experience actually taken. The penalty itself is unchanged.
-- Players who hold both `ultiessentials.home.unlimited` and a numbered limit such as `ultiessentials.home.max.100`, operators included, can now set any number of homes. To limit such a player, remove `ultiessentials.home.unlimited`.
+- Players who hold both `ultiessentials.home.unlimited` and a numbered limit such as `ultiessentials.home.max.100`, operators included, can now set any number of homes. To limit such a player, take `ultiessentials.home.unlimited` away; for an operator, set it to `false` in your permissions plugin.
 - If you customized `essentials.homes.layout` or `essentials.home.count` in `plugins/UltiTools/pluginConfig/UltiEssentials/messages/`, change `<max:'0'>` to `<max>` in the first and `<maximum:'0'>` to `<maximum>` in the second, then run `/ul reload UltiEssentials`. If you leave them, players still see the right text, but the console logs a warning once per language and message when an unlimited limit is shown: `Invalid format for ultiessentials:essentials.homes.layout in en, argument max`, or the same for `essentials.home.count` and `maximum`.
 
 升级后服主会看到的变化：
 
 - 死亡惩罚提示里的数字可能比以前小，也可能不再出现：现在只写实际扣除的金币和经验。惩罚本身没有变化。
-- 同时拥有 `ultiessentials.home.unlimited` 和带数字的上限（例如 `ultiessentials.home.max.100`）的玩家，包括 OP，现在可以设置任意数量的家。想限制这类玩家，请收回 `ultiessentials.home.unlimited`。
+- 同时拥有 `ultiessentials.home.unlimited` 和带数字的上限（例如 `ultiessentials.home.max.100`）的玩家，包括 OP，现在可以设置任意数量的家。想限制这类玩家，请收回 `ultiessentials.home.unlimited`；对 OP 则需在权限插件里把它设为 `false`。
 - 如果在 `plugins/UltiTools/pluginConfig/UltiEssentials/messages/` 里自定义过 `essentials.homes.layout` 或 `essentials.home.count`，请把前者的 `<max:'0'>` 改成 `<max>`，后者的 `<maximum:'0'>` 改成 `<maximum>`，然后执行 `/ul reload UltiEssentials`。不改的话玩家看到的文字仍然正确，但显示不限数量的上限时，控制台会按每种语言、每条消息记录一次警告：`Invalid format for ultiessentials:essentials.homes.layout in en, argument max`；`essentials.home.count` 对应的参数是 `maximum`。
 
 ### Fixed

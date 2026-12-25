@@ -394,5 +394,25 @@ class HomeServiceTest {
 
             assertThat(maxHomes).isEqualTo(Integer.MAX_VALUE);
         }
+
+        @Test
+        @DisplayName("Unlimited wins over a numbered limit held at the same time")
+        void unlimitedWinsOverNumberedLimit() {
+            var owner = server.getPluginManager().getPlugin("MockPlugin");
+            player.addAttachment(owner, "ultiessentials.home.max.100", true);
+            player.addAttachment(owner, "ultiessentials.home.unlimited", true);
+
+            assertThat(homeService.getMaxHomes(player)).isEqualTo(Integer.MAX_VALUE);
+        }
+
+        @Test
+        @DisplayName("The highest numbered limit still applies without the unlimited permission")
+        void highestNumberedLimitAppliesWithoutUnlimited() {
+            var owner = server.getPluginManager().getPlugin("MockPlugin");
+            player.addAttachment(owner, "ultiessentials.home.max.5", true);
+            player.addAttachment(owner, "ultiessentials.home.max.10", true);
+
+            assertThat(homeService.getMaxHomes(player)).isEqualTo(10);
+        }
     }
 }

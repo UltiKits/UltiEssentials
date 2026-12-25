@@ -106,15 +106,15 @@ public class HomeService {
      * @return the maximum number of homes
      */
     public int getMaxHomes(Player player) {
+        // Unlimited first: a player can hold it together with a numbered limit, as operators do
+        if (player.hasPermission("ultiessentials.home.unlimited")) {
+            return Integer.MAX_VALUE;
+        }
         // Check for permission-based limits (ultiessentials.home.max.<number>)
         for (int i = 100; i >= 1; i--) {
             if (player.hasPermission("ultiessentials.home.max." + i)) {
                 return i;
             }
-        }
-        // Check for unlimited permission
-        if (player.hasPermission("ultiessentials.home.unlimited")) {
-            return Integer.MAX_VALUE;
         }
         return config.getHomeDefaultMaxHomes();
     }

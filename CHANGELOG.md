@@ -5,12 +5,34 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.2] - 2026-12-25
+
+Requires UltiTools-API 7.8.0 or later. To update from 4.0.1, replace the module JAR and restart the server; no configuration or data changes are needed. When updating from an older version, first read each of these changelog sections that is newer than your version, in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiEssentials/blob/v4.0.2/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiEssentials/blob/v4.0.2/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiEssentials/blob/v4.0.2/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiEssentials/blob/v4.0.2/CHANGELOG.md#401---2026-12-25)
+
+需要 UltiTools-API 7.8.0 或更高版本。从 4.0.1 升级时，替换模块 JAR 并重启服务器即可，不用改配置或数据。从更早的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiEssentials/blob/v4.0.2/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiEssentials/blob/v4.0.2/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiEssentials/blob/v4.0.2/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiEssentials/blob/v4.0.2/CHANGELOG.md#401---2026-12-25)
+
+What server owners will notice after updating:
+
+- With `features.ban.enabled` on, if the database goes down while the server is running, nobody can join until it is back, including players who are not banned. After that, players just reconnect; this needs no server restart.
+
+升级后服主会看到的变化：
+
+- `features.ban.enabled` 开启时，如果服务器运行期间数据库中断，恢复前谁都进不来，没有被封禁的玩家也一样。恢复后玩家重新连接即可，这种情况不用重启服务器。
 
 ### Fixed
 
-- A banned player can no longer join while the ban lookup fails. If either the player or the IP lookup fails, the login is refused with "The server cannot complete your login right now. Please try again in a few minutes.", and the console logs one line with the player name and the reason. This also means that, with `features.ban.enabled` on, players who are not banned cannot join while the database is unavailable. Once it is back they just reconnect; no restart is needed ([#153](https://github.com/UltiKits/UltiEssentials/issues/153)).
-- 封禁查询失败时，被封禁的玩家不能再进服。玩家或 IP 任一查询失败，都会拒绝登录并提示“服务器暂时无法完成登录，请过几分钟再试。”，控制台记录一行，写明玩家名和原因。这也意味着 `features.ban.enabled` 开启时，数据库不可用期间没有被封禁的玩家也进不来；数据库恢复后重新连接即可，不用重启服务器（[#153](https://github.com/UltiKits/UltiEssentials/issues/153)）。
+- A banned player can no longer join while the ban lookup fails. If the player or the IP lookup fails, the login is refused with "The server cannot complete your login right now. Please try again in a few minutes.", and the console logs one line with the player name and the reason. If the database stops responding in the middle of a lookup, the server may instead end the login with its own timeout message after about 30 seconds ([UltiKits/UltiEssentials#153](https://github.com/UltiKits/UltiEssentials/issues/153)).
+- 封禁查询失败时，被封禁的玩家不能再进服。玩家或 IP 任一查询失败，都会拒绝登录并提示“服务器暂时无法完成登录，请过几分钟再试。”，控制台记录一行，写明玩家名和原因。如果数据库在查询途中停止响应，服务器可能在约 30 秒后按登录超时断开，玩家看到的是服务器自己的超时提示（[UltiKits/UltiEssentials#153](https://github.com/UltiKits/UltiEssentials/issues/153)）。
 
 ## [4.0.1] - 2026-12-25
 
@@ -55,8 +77,8 @@ What server owners will notice after updating:
 
 - Update UltiTools-API to 7.8.0 before replacing the module JAR.
 - 请先把 UltiTools-API 更新到 7.8.0，再替换模块 JAR。
-- On JSON storage, UltiTools-API no longer opens a home, warp, ban or lock table containing a file whose name does not match its record, such as a hand-made `<id>-copy.json`, and this module then does not load. Before upgrading, back up the store and move such files out of it.
-- 使用 JSON 存储时，若家、传送点、封禁或箱锁数据目录中有文件名与记录不符的文件（例如手动复制的 `<id>-copy.json`），UltiTools-API 会拒绝打开该表，本模块也不会加载。升级前请备份数据，并将这类文件移出目录。
+- On JSON storage, UltiTools-API no longer opens a home, warp, ban or lock table containing a file whose name does not match its record, such as a hand-made `<id>-copy.json`, and this module then does not load. Before upgrading, stop the server, copy the whole `plugins/UltiTools/data/UltiEssentials/` folder as a backup, and move such files out of it.
+- 使用 JSON 存储时，若家、传送点、封禁或箱锁数据目录中有文件名与记录不符的文件（例如手动复制的 `<id>-copy.json`），UltiTools-API 会拒绝打开该表，本模块也不会加载。升级前请先停服，完整复制 `plugins/UltiTools/data/UltiEssentials/` 文件夹作为备份，再将这类文件移出目录。
 - `/fly`, `/heal`, `/feed`, `/gm`, `/invsee`, `/endersee`, `/armorsee`, `/tpa` and `/tpahere` now need the full name of an online player (upper or lower case does not matter). Change scripts and menus that use a shortened name, which could hit another player ([#117](https://github.com/UltiKits/UltiEssentials/issues/117)).
 - `/fly`、`/heal`、`/feed`、`/gm`、`/invsee`、`/endersee`、`/armorsee`、`/tpa` 和 `/tpahere` 现在需要填写在线玩家的完整名字（不区分大小写）。请修改使用简写的脚本和菜单，简写以前可能作用到别的玩家（[#117](https://github.com/UltiKits/UltiEssentials/issues/117)）。
 - `/ban` and `/tempban` now refuse a player who has never joined this server, so a name can no longer be banned in advance ([#116](https://github.com/UltiKits/UltiEssentials/issues/116)).

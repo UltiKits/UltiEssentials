@@ -5,6 +5,19 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- The death penalty message now shows only the money and experience actually taken. A part is left out when the economy plugin refuses the withdrawal or the death drops no experience, and no message is sent when nothing was taken ([#154](https://github.com/UltiKits/UltiEssentials/issues/154), [#157](https://github.com/UltiKits/UltiEssentials/issues/157)).
+- 死亡惩罚提示现在只显示实际扣除的金币和经验。经济插件拒绝扣款或死亡没有掉落经验时，不再显示对应部分；什么都没扣时不发送提示（[#154](https://github.com/UltiKits/UltiEssentials/issues/154)、[#157](https://github.com/UltiKits/UltiEssentials/issues/157)）。
+- `ultiessentials.home.unlimited` now takes effect when the player also holds a numbered home limit, as operators do. Before, the highest numbered limit applied ([#155](https://github.com/UltiKits/UltiEssentials/issues/155)).
+- 玩家同时拥有带数字的家数量上限时（例如 OP），`ultiessentials.home.unlimited` 现在会生效，此前会按最高的数字上限计算（[#155](https://github.com/UltiKits/UltiEssentials/issues/155)）。
+- `/homes` and `/sethome` now show an unlimited home limit as "unlimited" instead of `2147483647`. If you customized `essentials.homes.layout` or `essentials.home.count`, change `<max:'0'>` to `<max>` and `<maximum:'0'>` to `<maximum>`; otherwise the text is still correct, but the console logs a format warning once per language.
+- `/homes` 和 `/sethome` 现在把不限数量的家上限显示为“无限”，不再显示 `2147483647`。如果自定义过 `essentials.homes.layout` 或 `essentials.home.count`，请把 `<max:'0'>` 改成 `<max>`、`<maximum:'0'>` 改成 `<maximum>`；不改也能正确显示，但控制台会按每种语言记录一次格式警告。
+- Corrected the 4.0.0 upgrade notes: the command that needs a full player name is `/gm`, not `/gamemode` ([#156](https://github.com/UltiKits/UltiEssentials/issues/156)).
+- 更正 4.0.0 升级说明：需要填写完整玩家名的命令是 `/gm`，不是 `/gamemode`（[#156](https://github.com/UltiKits/UltiEssentials/issues/156)）。
+
 ## [4.0.0] - 2026-12-24
 
 ### Upgrade notes
@@ -13,8 +26,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 请先把 UltiTools-API 更新到 7.8.0，再替换模块 JAR。
 - On JSON storage, UltiTools-API no longer opens a home, warp, ban or lock table containing a file whose name does not match its record, such as a hand-made `<id>-copy.json`, and this module then does not load. Before upgrading, back up the store and move such files out of it.
 - 使用 JSON 存储时，若家、传送点、封禁或箱锁数据目录中有文件名与记录不符的文件（例如手动复制的 `<id>-copy.json`），UltiTools-API 会拒绝打开该表，本模块也不会加载。升级前请备份数据，并将这类文件移出目录。
-- `/fly`, `/heal`, `/feed`, `/gamemode`, `/invsee`, `/endersee`, `/armorsee`, `/tpa` and `/tpahere` now need the full name of an online player (upper or lower case does not matter). Change scripts and menus that use a shortened name, which could hit another player ([#117](https://github.com/UltiKits/UltiEssentials/issues/117)).
-- `/fly`、`/heal`、`/feed`、`/gamemode`、`/invsee`、`/endersee`、`/armorsee`、`/tpa` 和 `/tpahere` 现在需要填写在线玩家的完整名字（不区分大小写）。请修改使用简写的脚本和菜单，简写以前可能作用到别的玩家（[#117](https://github.com/UltiKits/UltiEssentials/issues/117)）。
+- `/fly`, `/heal`, `/feed`, `/gm`, `/invsee`, `/endersee`, `/armorsee`, `/tpa` and `/tpahere` now need the full name of an online player (upper or lower case does not matter). Change scripts and menus that use a shortened name, which could hit another player ([#117](https://github.com/UltiKits/UltiEssentials/issues/117)).
+- `/fly`、`/heal`、`/feed`、`/gm`、`/invsee`、`/endersee`、`/armorsee`、`/tpa` 和 `/tpahere` 现在需要填写在线玩家的完整名字（不区分大小写）。请修改使用简写的脚本和菜单，简写以前可能作用到别的玩家（[#117](https://github.com/UltiKits/UltiEssentials/issues/117)）。
 - `/ban` and `/tempban` now refuse a player who has never joined this server, so a name can no longer be banned in advance ([#116](https://github.com/UltiKits/UltiEssentials/issues/116)).
 - `/ban` 和 `/tempban` 现在会拒绝从未进入过本服的玩家，因此不能再预先封禁某个名字（[#116](https://github.com/UltiKits/UltiEssentials/issues/116)）。
 - When you also use UltiMail, install UltiMail 4.0.0 or later; UltiMail 3.0.0 also claims `/recall`.

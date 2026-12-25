@@ -129,8 +129,8 @@ class DeathPunishListenerBehaviorTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"50, 800, 300", "50, 100, 0", "100, 50, 0"})
-    void subtractsExperienceAndClampsAtZero(double percent, int originalDrop, int expectedDrop) {
+    @CsvSource({"50, 800, 300, 500", "50, 100, 0, 100", "100, 50, 0, 50"})
+    void reportsOnlyTheExperienceTakenFromTheDrop(double percent, int originalDrop, int expectedDrop, int reported) {
         config.setDeathPunishExpEnabled(true);
         config.setDeathPunishExpPercent(percent);
 
@@ -138,7 +138,26 @@ class DeathPunishListenerBehaviorTest {
         var reply = player.nextComponentMessage();
         assertThat(reply).isNotNull();
         assertThat(PlainTextComponentSerializer.plainText().serialize(reply))
-                .isEqualTo("Death penalty: -" + (int) (10 * percent) + " EXP");
+                .isEqualTo("Death penalty: -" + reported + " EXP");
+    }
+
+    @Test
+    void sendsNothingWhenTheDeathDropsNoExperience() {
+        config.setDeathPunishExpEnabled(true);
+
+        assertThat(death(0).getDroppedExp()).isZero();
+        assertThat(player.nextComponentMessage()).isNull();
+    }
+
+    @Test
+    void leavesTheExperiencePartOutWhenOnlyItemsWereTaken() {
+        config.setDeathPunishExpEnabled(true);
+        config.setDeathPunishItemDropEnabled(true);
+
+        death(0, new ItemStack(Material.STONE));
+
+        assertThat(PlainTextComponentSerializer.plainText().serialize(player.nextComponentMessage()))
+                .isEqualTo("Death penalty: 1 items dropped");
     }
 
     @Test

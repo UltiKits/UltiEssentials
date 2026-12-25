@@ -15,11 +15,13 @@ import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
@@ -178,6 +180,25 @@ class HomeCommandsTest {
         }
         assertThat(player.nextComponentMessage()).isEqualTo(Component.text("=".repeat(40), NamedTextColor.GOLD));
         assertThat(player.nextComponentMessage()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"en, Current homes: 1/unlimited, ========== Your homes (1/unlimited) ==========",
+            "zh, 当前家数量: 1/无限, ========== 你的家 (1/无限) =========="})
+    void showsAnUnlimitedHomeLimitAsAWord(String language, String count, String header, ServerMock server) {
+        player.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultiessentials.home.unlimited", true);
+        player.setLocale(Locale.forLanguageTag(language));
+
+        run("sethome");
+        expect("essentials.home.set", Arg.string("home", "home"));
+        assertThat(plain(player.nextComponentMessage())).isEqualTo(count);
+
+        run("homes");
+        assertThat(plain(player.nextComponentMessage())).isEqualTo(header);
+    }
+
+    private static String plain(Component message) {
+        return PlainTextComponentSerializer.plainText().serialize(message);
     }
 
     @ParameterizedTest

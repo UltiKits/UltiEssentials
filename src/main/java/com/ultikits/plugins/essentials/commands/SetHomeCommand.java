@@ -47,7 +47,7 @@ public class SetHomeCommand extends BaseEssentialsCommand {
                 messages.send(player, messages.key("essentials.home.set"), Arg.string("home", name.toLowerCase()));
                 int current = homeService.getHomeCount(player.getUniqueId());
                 int max = homeService.getMaxHomes(player);
-                messages.send(player, messages.key("essentials.home.count"), Arg.number("current", current), Arg.number("maximum", max));
+                messages.send(player, messages.key("essentials.home.count"), Arg.number("current", current), homeLimit("maximum", max));
                 break;
             case UPDATED:
                 messages.send(player, messages.key("essentials.home.updated"), Arg.string("home", name.toLowerCase()));

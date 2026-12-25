@@ -71,8 +71,8 @@ public class DeathPunishListener implements Listener {
                 loss = maxLoss;
             }
             
-            if (loss > 0) {
-                EconomyUtils.withdraw(player, loss);
+            // The economy plugin can refuse the withdrawal: report the money only when it was taken.
+            if (loss > 0 && EconomyUtils.withdraw(player, loss)) {
                 message.append(Component.space()).append(messages.render(messages.key("essentials.deathpunish.money"),
                         player, Arg.number("amount", loss)).colorIfAbsent(NamedTextColor.GOLD));
                 punished = true;
@@ -91,9 +91,11 @@ public class DeathPunishListener implements Listener {
         
         // Experience loss
         if (config.isDeathPunishExpEnabled()) {
-            int expLoss = (int) (player.getTotalExperience() * (config.getDeathPunishExpPercent() / 100.0));
+            // The penalty comes out of the dropped orbs, so it can take no more than the death drops.
+            int expLoss = Math.min(event.getDroppedExp(),
+                    (int) (player.getTotalExperience() * (config.getDeathPunishExpPercent() / 100.0)));
             if (expLoss > 0) {
-                event.setDroppedExp(Math.max(0, event.getDroppedExp() - expLoss));
+                event.setDroppedExp(event.getDroppedExp() - expLoss);
                 message.append(Component.space()).append(messages.render(messages.key("essentials.deathpunish.exp"),
                         player, Arg.number("experience", expLoss)).colorIfAbsent(NamedTextColor.GREEN));
                 punished = true;

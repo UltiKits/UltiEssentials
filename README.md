@@ -317,6 +317,8 @@ Take a backup before upgrading or repairing legacy data, and leave data filename
 - SQLite: copy `plugins/UltiTools/sqliteDB/UltiEssentials.db`. If `UltiEssentials.db-wal` is still there after the server has stopped, copy it together with the database.
 - MySQL: export the database with a MySQL tool such as `mysqldump`; copying the server folder does not include it.
 
+If the console has ever shown `Data store downgraded`, records written during that time are in the JSON folder, so copy that folder too.
+
 If files have already been renamed, stop the server, back up the affected store, and restore a known-good backup with its original filenames before restarting. Setting `features.data-repair.enabled: false` in `config/essentials.yml` before the next start holds off the JSON repair while you investigate; it does not remove duplicates or make un-keyed records updateable or deletable.
 
 不要重命名或手动编辑框架管理的 JSON 数据文件。启动主键修复要求旧记录的文件名为 `<uuid>.json`，其中 `uuid` 是记录内部保存的标识。若修复前手动改过文件名，修复可能留下原来的无主键记录，同时写入一份带主键的副本。该标识的修复计数为零；之后启动会警告多条记录共用标识，家或地标点可能重复列出（UltiKits/UltiEssentials#71）。这不是受支持的家或地标点改名方式。
@@ -326,6 +328,8 @@ If files have already been renamed, stop the server, back up the affected store,
 - JSON：完整复制 `plugins/UltiTools/data/UltiEssentials/` 文件夹，包括隐藏文件。
 - SQLite：复制 `plugins/UltiTools/sqliteDB/UltiEssentials.db`。停服后如果仍有 `UltiEssentials.db-wal`，要和数据库文件一起复制。
 - MySQL：用 `mysqldump` 等 MySQL 工具另外导出；复制服务器文件夹不包含这些数据。
+
+如果控制台出现过 `数据存储降级`，那段时间写入的数据在 JSON 文件夹里，备份时也要复制这个文件夹。
 
 若已经改名，先停服并备份受影响的数据存储，再从保留原始文件名的可靠备份恢复，然后重启。排查期间可在下次启动前将 `config/essentials.yml` 的 `features.data-repair.enabled` 设为 `false`，暂缓 JSON 修复；该设置不会删除重复记录，也不会让缺少主键的记录变得可以更新或删除。
 

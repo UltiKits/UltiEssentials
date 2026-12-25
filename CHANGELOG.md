@@ -23,11 +23,11 @@ Requires UltiTools-API 7.8.0 or later. To update from 4.0.1, replace the module 
 
 What server owners will notice after updating:
 
-- With `features.ban.enabled` on, nobody can join while the database is down, including players who are not banned. Once it is back, players just reconnect; no restart is needed.
+- With `features.ban.enabled` on, if the database goes down while the server is running, nobody can join until it is back, including players who are not banned. After that, players just reconnect; this needs no server restart.
 
 升级后服主会看到的变化：
 
-- `features.ban.enabled` 开启时，数据库中断期间谁都进不来，没有被封禁的玩家也一样。数据库恢复后，玩家重新连接即可，不用重启服务器。
+- `features.ban.enabled` 开启时，如果服务器运行期间数据库中断，恢复前谁都进不来，没有被封禁的玩家也一样。恢复后玩家重新连接即可，这种情况不用重启服务器。
 
 ### Fixed
 

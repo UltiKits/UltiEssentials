@@ -13,8 +13,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 死亡惩罚提示现在只显示实际扣除的金币和经验。经济插件拒绝扣款或死亡没有掉落经验时，不再显示对应部分；什么都没扣时不发送提示（[#154](https://github.com/UltiKits/UltiEssentials/issues/154)、[#157](https://github.com/UltiKits/UltiEssentials/issues/157)）。
 - `ultiessentials.home.unlimited` now takes effect when the player also holds a numbered home limit, as operators do. Before, the highest numbered limit applied ([#155](https://github.com/UltiKits/UltiEssentials/issues/155)).
 - 玩家同时拥有带数字的家数量上限时（例如 OP），`ultiessentials.home.unlimited` 现在会生效，此前会按最高的数字上限计算（[#155](https://github.com/UltiKits/UltiEssentials/issues/155)）。
-- `/homes` and `/sethome` now show an unlimited home limit as "unlimited" instead of `2147483647`.
-- `/homes` 和 `/sethome` 现在把不限数量的家上限显示为“无限”，不再显示 `2147483647`。
+- `/homes` and `/sethome` now show an unlimited home limit as "unlimited" instead of `2147483647`. If you customized `essentials.homes.layout` or `essentials.home.count`, change `<max:'0'>` to `<max>` and `<maximum:'0'>` to `<maximum>`; otherwise the text is still correct, but the console logs a format warning once per language.
+- `/homes` 和 `/sethome` 现在把不限数量的家上限显示为“无限”，不再显示 `2147483647`。如果自定义过 `essentials.homes.layout` 或 `essentials.home.count`，请把 `<max:'0'>` 改成 `<max>`、`<maximum:'0'>` 改成 `<maximum>`；不改也能正确显示，但控制台会按每种语言记录一次格式警告。
 - Corrected the 4.0.0 upgrade notes: the command that needs a full player name is `/gm`, not `/gamemode` ([#156](https://github.com/UltiKits/UltiEssentials/issues/156)).
 - 更正 4.0.0 升级说明：需要填写完整玩家名的命令是 `/gm`，不是 `/gamemode`（[#156](https://github.com/UltiKits/UltiEssentials/issues/156)）。
 

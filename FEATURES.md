@@ -122,7 +122,7 @@ Their player arguments complete online names visible under both Bukkit and modul
 enforced by the framework's own cooldown validator and read from `features.wild.cooldown`, default
 60 seconds, `0` for none, at load and at `/ul reload`; before UltiKits/UltiEssentials#27 the key was
 never read and the cooldown was a fixed 60 seconds, and binding it needs the framework's
-config-bound `@CmdCD` (UltiKits/UltiTools-Reborn#531); the module declares `api-version: 780`), and
+config-bound `@CmdCD` (UltiKits/UltiTools-Reborn#531); the module declares `api-version: 71500`), and
 `BackCommand` (`ultiessentials.back`, simultaneously a command executor and, via `@EventListener`,
 an event listener). `RespawnListener` and `JoinQuitListener` back the automatic spawn-teleport
 behaviours.

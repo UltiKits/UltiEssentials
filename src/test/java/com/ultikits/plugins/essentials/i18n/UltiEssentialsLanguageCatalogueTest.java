@@ -758,11 +758,12 @@ class UltiEssentialsLanguageCatalogueTest {
         @Test
         void scansPublicMessageKeysAndModuleRenderingHelpers() {
             SourceFile file = source("void run() { messages.key(\"essentials.missing.key\");"
+                    + " Node.<Action>target(messages.key(\"nested\"), a, b).key(id);"
                     + " MessageText.fallback(messages, \"essentials.missing.fallback\", arg);"
                     + " ConfigTextDefaults.commands(messages, \"essentials.missing.commands\", configured);"
                     + " ConfigTextDefaults.render(messages, viewer, \"essentials.missing.layout\", configured); }");
             assertThat(file.sites).extracting(site -> site.literalKey).containsExactly(
-                    "essentials.missing.key", "essentials.missing.fallback",
+                    "essentials.missing.key", "nested", "essentials.missing.fallback",
                     "essentials.missing.commands", "essentials.missing.layout");
         }
 

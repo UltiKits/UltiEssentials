@@ -541,6 +541,12 @@ final class I18nSourceScanner {
         public Void visitMethodInvocation(MethodInvocationTree node, Void p) {
             String name = simpleName(node.getMethodSelect());
             List<? extends ExpressionTree> args = node.getArguments();
+            // Node.target(...).key(...) identifies a click, not a message. Still scan its arguments.
+            if ("key".equals(name) && node.getMethodSelect() instanceof MemberSelectTree select
+                    && select.getExpression() instanceof MethodInvocationTree target
+                    && target.getMethodSelect().toString().equals("Node.target")) {
+                return super.visitMethodInvocation(node, p);
+            }
             int helperIndex = switch (node.getMethodSelect().toString()) {
                 case "MessageText.fallback", "ConfigTextDefaults.commands" -> 1;
                 case "ConfigTextDefaults.render" -> 2;

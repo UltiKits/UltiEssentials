@@ -26,8 +26,10 @@ final class Valley {
     }
 
     static Layout<Action> draw(Messages messages, boolean home, List<Card> cards, Text count, int page, int total) {
-        Text title = Text.of(messages.key(home ? "essentials.homes.header" : "essentials.destinations.warps"));
-        Text empty = Text.of(messages.key(home ? "essentials.homes.hint_sethome" : "essentials.warps.empty"));
+        Text title = home ? Text.of(messages.key("essentials.homes.header"))
+                : Text.of(messages.key("essentials.destinations.warps"));
+        Text empty = home ? Text.of(messages.key("essentials.homes.hint_sethome"))
+                : Text.of(messages.key("essentials.warps.empty"));
         Text prev = Text.of(messages.key("essentials.destinations.previous"));
         Text next = Text.of(messages.key("essentials.destinations.next"));
         Text number = Text.plain(page + " / " + total);

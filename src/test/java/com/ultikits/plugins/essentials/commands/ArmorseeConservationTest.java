@@ -78,14 +78,31 @@ class ArmorseeConservationTest {
     }
 
     @Test
-    void shieldAndBundle(ServerMock server) {
-        for (var type : Material.values()) {
-            if (!type.isLegacy() && type.isItem()) {
-                var icon = EquipmentPanel.icon(type);
-                assertThat(icon.isItem()).isTrue();
-                assertThat(icon.name()).matches(".*_(HELMET|CHESTPLATE|LEGGINGS|BOOTS)|BUNDLE|ENCHANTED_BOOK|PAPER");
-            }
+    void itemIcons(ServerMock server) {
+        for (var type : List.of(Material.TOTEM_OF_UNDYING, Material.TORCH, Material.DIAMOND_SWORD,
+                Material.GOLDEN_APPLE, Material.MAP, Material.FILLED_MAP)) {
+            assertThat(EquipmentPanel.icon(type)).isEqualTo(type);
         }
+        for (var type : List.of(Material.SHIELD, Material.CROSSBOW, Material.BLACK_BANNER)) {
+            assertThat(EquipmentPanel.icon(type)).isEqualTo(Material.PAPER);
+        }
+        var p = server.addPlayer();
+        int checked = 0;
+        for (var type : Material.values()) {
+            if (type.isLegacy() || !type.isItem() || type.isAir()) continue;
+            var icon = EquipmentPanel.icon(type);
+            assertThat(icon).isIn(type, Material.PAPER);
+            var layout = Layout.<Integer>builder(Text.plain("Gear")).root(Node.icon(UiIcon.item(icon), 16)).build();
+            var scope = TestLayout.scope(layout, p.locale(), text -> messages.render(text, p));
+            TestLayout.record(layout, scope);
+            checked++;
+        }
+        System.out.println("Checked equipment icons " + checked);
+        assertThat(checked).isGreaterThan(1000);
+    }
+
+    @Test
+    void shieldAndBundle(ServerMock server) {
         var p = server.addPlayer();
         var shield = new ItemStack(Material.SHIELD);
         shield.editMeta(meta -> {

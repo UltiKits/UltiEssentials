@@ -15,8 +15,10 @@ import org.bukkit.inventory.meta.BundleMeta;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 
-import java.util.List;
-import java.util.Locale;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
 
 import static com.ultikits.ultitools.ui.layout.FontSize.*;
 
@@ -125,11 +127,18 @@ final class EquipmentPanel {
     }
 
     // Only use static sprites in the 16px column. Smaller dynamic icons snap to a different baseline.
+    private static final Set<String> SPRITES;
+    static {
+        try (var stream = EquipmentPanel.class.getResourceAsStream("/equipment-icons.txt")) {
+            String names = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            SPRITES = Set.copyOf(Arrays.asList(names.substring(names.indexOf('\n') + 1).split("\\s+")));
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
     static Material icon(Material type) {
-        String id = type.name();
-        return id.endsWith("_HELMET") || id.endsWith("_CHESTPLATE") || id.endsWith("_LEGGINGS")
-                || id.endsWith("_BOOTS") || type == Material.BUNDLE || type == Material.ENCHANTED_BOOK
-                ? type : Material.PAPER;
+        return SPRITES.contains(type.name().toLowerCase(Locale.ROOT)) ? type : Material.PAPER;
     }
 
     static List<Component> tooltip(ItemStack stack, Player viewer) {

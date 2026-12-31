@@ -5,6 +5,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+- `/armorsee` labels all five equipment positions and marks missing items as “None”. Hover over an item for details. Clients without dialog support keep the read-only chest.
+- `/armorsee` 的只读面板会标明五个装备位置，空位显示“无”。悬停可查看物品详情。不支持对话框的客户端仍使用只读箱子。
+
 ## [5.0.0] - 2026-12-31
 
 Requires UltiTools-API 7.15.0 or later. Stop the server, back up your settings and data, replace the UltiTools and UltiEssentials JARs, then start the server. Upgrading from 4.0.2 requires no changes to module settings or saved data. If upgrading from before 4.0.2, first read the sections below for versions newer than yours, in order.

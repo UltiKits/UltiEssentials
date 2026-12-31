@@ -5,6 +5,9 @@ import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Text;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.ui.CloseReason;
+import com.ultikits.ultitools.ui.UiResult;
 import com.ultikits.ultitools.ui.BindingMode;
 import com.ultikits.ultitools.ui.ContainerSpec;
 import com.ultikits.ultitools.ui.Grid;
@@ -26,7 +29,10 @@ public class ArmorseeCommand extends BaseEssentialsCommand {
     private final EssentialsConfig config;
 
     @Autowired
-    private UiService ui;
+    UiService ui;
+
+    @Autowired
+    private Scheduler scheduler;
 
     public ArmorseeCommand(EssentialsConfig config) {
         this.config = config;
@@ -48,6 +54,20 @@ public class ArmorseeCommand extends BaseEssentialsCommand {
             return;
         }
 
+        Arg player = Arg.string("player", target.getName());
+        Text title = Text.of(messages.key("essentials.armorsee.title"), player);
+        var panel = EquipmentPanel.draw(messages, sender, title, target.getInventory());
+        ui.show(sender, panel).result().thenAcceptAsync(result -> {
+            if (result instanceof UiResult.Closed<?> closed && closed.reason() == CloseReason.UNSUPPORTED
+                    && sender.isOnline() && !sender.isDead() && sender.hasPermission("ultiessentials.armorsee")
+                    && target.isOnline() && config.isInvseeEnabled()) {
+                showLegacy(sender, target, title);
+            }
+        }, scheduler.entity(sender)).exceptionally(error -> null);
+        messages.send(sender, messages.key("essentials.armorsee.viewing"), player);
+    }
+
+    private void showLegacy(Player sender, Player target, Text title) {
         ItemStack[] armor = target.getInventory().getArmorContents();
         ItemStack[] display = new ItemStack[9];
         Arrays.fill(display, ItemStack.empty());
@@ -60,11 +80,9 @@ public class ArmorseeCommand extends BaseEssentialsCommand {
         display[5] = target.getInventory().getItemInOffHand();
 
         var equipment = ui.container(ContainerSpec.template(display.length).baseline(Arrays.asList(display)).build());
-        Arg player = Arg.string("player", target.getName());
-        ui.show(sender, Grid.builder(Text.of(messages.key("essentials.armorsee.title"), player), 1)
+        ui.show(sender, Grid.builder(title, 1)
                 .bindRange(0, 0, display.length, equipment, 0, BindingMode.VIEW)
                 .build());
-        messages.send(sender, messages.key("essentials.armorsee.viewing"), player);
     }
 
     @Override

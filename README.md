@@ -54,7 +54,7 @@ UltiEssentials 是基于 UltiTools-API 框架开发的服务器基础功能插�
 |------|------|------|
 | `/invsee <玩家>` | 查看玩家背包 | `ultiessentials.invsee` |
 | `/endersee <玩家>` `/echest <玩家>` | 查看玩家末影箱 | `ultiessentials.endersee` |
-| `/armorsee <玩家>` | 查看玩家装备 | `ultiessentials.armorsee` |
+| `/armorsee <玩家>` | 只读查看五个装备位置，空位显示“无”，悬停看详情 | `ultiessentials.armorsee` |
 | `/wl add <玩家>` | 添加玩家到白名单 | `ultiessentials.whitelist.manage` |
 | `/wl remove <玩家>` | 从白名单移除玩家 | `ultiessentials.whitelist.manage` |
 | `/wl list` | 查看白名单列表 | `ultiessentials.whitelist.manage` |

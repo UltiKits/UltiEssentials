@@ -7,45 +7,49 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [5.0.0] - 2026-12-31
 
-Requires UltiTools-API 7.15.0 or later. Upgrade the framework first, then stop the server, back up your settings and data, replace the UltiEssentials JAR and start the server. No settings or saved data need to change for this update. If upgrading from before 4.0.0, first read the sections below for versions newer than yours, in order.
+Requires UltiTools-API 7.15.0 or later. Stop the server, back up your settings and data, replace the UltiTools and UltiEssentials JARs, then start the server. Upgrading from 4.0.2 requires no changes to module settings or saved data. If upgrading from before 4.0.2, first read the sections below for versions newer than yours, in order.
 
 1. [2.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#200---2026-10-21)
 2. [3.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#300---2026-12-07)
 3. [4.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#401---2026-12-25)
+5. [4.0.2](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#402---2026-12-25)
 
 ### Choosing a destination
 
-- In `/homes` and `/warps`, click a home or a warp you can access to teleport. Each page shows up to eight destinations. Hover to see the full name, world and coordinates. If dialogs are unavailable, the list appears in chat.
+- In `/homes` and `/warps`, click a home or a warp you can access to teleport. Each page shows up to eight destinations. Hover to see the full name, world and coordinates. If your client cannot display dialogs, use `/home <name>` or `/warp <name>` to teleport.
 - Clicks call the teleport service directly. If another plugin restricts travel by blocking commands, have it check teleport events too. As in previous versions, revoking permission after the countdown starts does not cancel the teleport ([#166](https://github.com/UltiKits/UltiEssentials/issues/166)).
 
 ### Optional resource pack
 
-If this is your first module with panels, eligible players may see a resource pack prompt on later joins after the first panel request. Players who decline can still use plain dialogs. Set `dialog-panel.mode` to `"off"` in the framework configuration to disable both panels and the prompt.
+Once someone opens a panel or dialog on the server for the first time, eligible players may see an optional resource pack prompt the next time they join. Players who decline can still use plain dialogs. To disable panels and the prompt, set `mode` under `dialog-panel` to `"off"` in `plugins/UltiTools/config.yml`, then run `/ul reload`. Add the section if your older configuration lacks it.
 
 ### Custom translations
 
-Dialogs use `essentials.destinations.{warps,count,limit,previous,next,close,hint,failed}`. Changes to `essentials.homes.{layout,entry}` and `essentials.warps.{header,entry,total}` affect only chat lists.
+This version adds the dialog keys `essentials.destinations.{warps,count,limit,previous,next,close,hint,failed}`. Changes to `essentials.homes.{layout,entry}` and `essentials.warps.{header,entry,total}` do not affect dialogs.
 
 ### 升级说明
 
-需要 UltiTools-API 7.15.0 或更高版本。请先升级框架，再停服、备份配置和数据、替换 UltiEssentials 的 JAR，然后启动服务器。本次升级无需修改配置或已保存的数据。从 4.0.0 以前的版本升级时，请先按顺序阅读下列更新日志中比当前版本新的各节。
+需要 UltiTools-API 7.15.0 或更高版本。请先停服并备份配置和数据，再替换 UltiTools 和 UltiEssentials 的 JAR，然后启动服务器。从 4.0.2 升级无需修改模块配置或已保存的数据。从 4.0.2 以前的版本升级时，请先按顺序阅读下列更新日志中比当前版本新的各节。
 
 1. [2.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#200---2026-10-21)
 2. [3.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#300---2026-12-07)
 3. [4.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#401---2026-12-25)
+5. [4.0.2](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#402---2026-12-25)
 
 ### 选择传送目的地
 
-- 在 `/homes` 或 `/warps` 中点击家或有权访问的传送点即可传送。每页最多显示 8 个目的地，悬停可查看完整名称、世界和坐标。不支持对话框时，列表会显示在聊天栏中。
+- 在 `/homes` 或 `/warps` 中点击家或有权访问的传送点即可传送。每页最多显示 8 个目的地，悬停可查看完整名称、世界和坐标。如果客户端无法显示对话框，仍可使用 `/home <名称>` 和 `/warp <名称>` 传送。
 - 点击目的地会直接调用传送服务。如果其他插件通过拦截命令限制传送，请让它同时检查传送事件。与以前的版本一样，倒计时开始后撤销权限不会取消传送（[#166](https://github.com/UltiKits/UltiEssentials/issues/166)）。
 
 ### 可选材质包
 
-如果这是服务器首个使用组件页的模块，首次请求组件页后，符合条件的玩家再次进服时可能看到材质包提示。拒绝后仍可使用普通对话框。将框架配置中的 `dialog-panel.mode` 设为 `"off"` 即可关闭组件页和提示。
+服务器上首次有人打开组件页或对话框后，符合条件的玩家再次进服时可能看到材质包提示。拒绝后仍可使用普通对话框。要关闭组件页和提示，请在 `plugins/UltiTools/config.yml` 中将 `dialog-panel` 下的 `mode` 设为 `"off"`。如果旧配置中没有这一节，请自行添加。保存后执行 `/ul reload`。
 
 ### 自定义翻译
 
-对话框使用 `essentials.destinations.{warps,count,limit,previous,next,close,hint,failed}`。修改 `essentials.homes.{layout,entry}` 和 `essentials.warps.{header,entry,total}` 只影响聊天列表。
+本版新增对话框翻译键 `essentials.destinations.{warps,count,limit,previous,next,close,hint,failed}`。修改 `essentials.homes.{layout,entry}` 和 `essentials.warps.{header,entry,total}` 不影响对话框。
 
 ## [4.0.2] - 2026-12-25
 

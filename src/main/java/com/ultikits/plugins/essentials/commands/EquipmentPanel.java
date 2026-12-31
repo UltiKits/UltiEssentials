@@ -117,8 +117,8 @@ final class EquipmentPanel {
         for (int i = named ? 1 : 0; i < lines.size(); i++) {
             var line = lines.get(i);
             if (enchantments.contains(line)) continue;
-            if (meta.isUnbreakable() && line instanceof net.kyori.adventure.text.TranslatableComponent translated
-                    && translated.key().equals("item.unbreakable")) continue;
+            if (meta.isUnbreakable() && line.style(net.kyori.adventure.text.format.Style.empty())
+                    .equals(Component.translatable("item.unbreakable"))) continue;
             hint.appendNewline().append(line);
         }
         return new Row(slot, icon(stack.getType()), Text.plain(count + name), Text.literal(hint.build()));

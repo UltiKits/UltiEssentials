@@ -14,6 +14,8 @@ import com.ultikits.ultitools.ui.layout.*;
 import com.ultikits.ultitools.text.Text;
 import com.ultikits.ultitools.testkit.ui.TestLayout;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.meta.Damageable;
@@ -124,6 +126,53 @@ class ArmorseeConservationTest {
             var row = (Node.Target<?>) root.layers().get(4).child();
             assertThat(((Node.Stack<?>) row.child()).layers()).anyMatch(layer -> layer.child() instanceof Node.Icon<?> icon
                     && icon.icon().equals(UiIcon.item(Material.PAPER)));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SHIELD,ITALIC", "SHULKER_BOX,UNDERLINED", "SHULKER_BOX,STRIKETHROUGH",
+            "SHIELD,OBFUSCATED", "SHULKER_BOX,OBFUSCATED"})
+    void packedHover(Material type, TextDecoration decoration, ServerMock server, TestDialogs dialogs) {
+        var p = server.addPlayer("Owner");
+        p.setOp(true);
+        p.getInventory().setItemInOffHand(new ItemStack(type));
+        var line = type == Material.SHIELD ? Component.text("Shield lore", NamedTextColor.GOLD)
+                : Component.translatable("container.shulkerBox.itemCount",
+                        Component.text("Helmet").decorate(TextDecoration.ITALIC), Component.text("1"));
+        var detail = Component.empty().append(line.decorate(decoration));
+        try (var ignored = mockStatic(EquipmentPanel.class, call -> call.getMethod().getName().equals("tooltip")
+                ? List.of(Component.text("Item"), detail) : call.callRealMethod())) {
+            // Go through DialogBackend's packed scope. TestLayout.record alone skips its decoration checks.
+            p.performCommand("armorsee Owner");
+            new TestTime(server).advanceTicks(2);
+            assertThat(dialogs.layout(p)).isPresent();
+            assertThat(dialogs.layout(p).orElseThrow().targets()).anyMatch(t -> t.hint().contains(
+                    type == Material.SHIELD ? "Shield lore" : "container.shulkerBox.itemCount"));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"en,Chestplate,W,6", "zh,胸甲,铠,9", "en,Chestplate,i,2"})
+    void plainWidth(String language, String slot, String glyph, int advance, ServerMock server) {
+        var p = server.addPlayer();
+        p.setLocale(java.util.Locale.forLanguageTag(language));
+        var item = new ItemStack(Material.DIAMOND_CHESTPLATE);
+        var meta = item.getItemMeta();
+        var name = Component.text(glyph.repeat(100), NamedTextColor.GOLD);
+        meta.customName(name);
+        item.setItemMeta(meta);
+        p.getInventory().setChestplate(item);
+        try (var ignored = stubPaperTooltip()) {
+            var layout = EquipmentPanel.draw(messages, p, Text.plain("Gear"), p.getInventory());
+            var option = ((Choice<?>) layout.fallback()).options().get(1);
+            var scope = TestLayout.scope(layout, p.locale(), text -> messages.render(text, p));
+            String label = scope.plain(option.label());
+            String prefix = slot + " ×1 ";
+            assertThat(label).startsWith(prefix).endsWith("...");
+            int length = label.length() - prefix.length() - 3;
+            assertThat(length * advance).isBetween(40, 150 - (language.equals("en") ? 56 : 18) - 26);
+            assertThat(GsonComponentSerializer.gson().serialize(messages.render(option.tooltip(), p)))
+                    .contains(glyph.repeat(100), "gold");
         }
     }
 

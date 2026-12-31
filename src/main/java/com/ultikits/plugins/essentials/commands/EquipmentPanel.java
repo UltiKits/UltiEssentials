@@ -6,6 +6,7 @@ import com.ultikits.ultitools.ui.*;
 import com.ultikits.ultitools.ui.layout.*;
 import io.papermc.paper.inventory.tooltip.TooltipContext;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -36,7 +37,10 @@ final class EquipmentPanel {
                 .cancel(Text.of(messages.key("essentials.destinations.close")));
         for (int i = 0; i < rows.size(); i++) {
             Row r = rows.get(i);
-            var label = messages.render(r.slot, viewer).append(Component.space()).append(messages.render(r.value, viewer));
+            var slot = messages.render(r.slot, viewer);
+            var value = messages.render(r.value, viewer);
+            if (r.icon != null) value = Component.text(buttonValue(slot, value));
+            var label = slot.append(Component.space()).append(value);
             plain.option(ChoiceOption.<Integer>builder(i, Text.literal(label)).tooltip(r.hint).build());
         }
         return Layout.<Integer>builder(title).theme(Theme.DARK).noTitle()
@@ -58,10 +62,55 @@ final class EquipmentPanel {
                         if (r.icon != null) card.at(11, 4, Node.icon(UiIcon.item(r.icon), 16));
                         card.at(32, 8, Node.<Integer>text(fit(scope, r.slot, BODY, 78)).size(BODY).color(LIME).bold(true));
                         card.at(115, 8, Node.<Integer>text(fit(scope, r.value, BODY, 167)).size(BODY).color(WHITE));
-                        panel.at(0, 30 + i * 27, Node.hover(r.slot, r.hint, card.build()));
+                        panel.at(0, 30 + i * 27, Node.hover(r.slot, packedHint(r.hint), card.build()));
                     }
                     return panel.build();
                 }).build();
+    }
+
+    private static Text packedHint(Text hint) {
+        return hint instanceof Text.Literal literal ? Text.literal(drawable(literal.component())) : hint;
+    }
+
+    // The packed renderer checks these decorations on children, but leaves translation arguments to the client.
+    private static Component drawable(Component component) {
+        for (var decoration : List.of(TextDecoration.ITALIC, TextDecoration.UNDERLINED, TextDecoration.STRIKETHROUGH)) {
+            if (component.hasDecoration(decoration)) component = component.decoration(decoration, false);
+        }
+        return component.children(component.children().stream().map(EquipmentPanel::drawable).toList());
+    }
+
+    // Plain single-column buttons are 150px wide. Leave 6px at either edge.
+    private static String buttonValue(Component slot, Component value) {
+        var plain = PlainTextComponentSerializer.plainText();
+        String text = plain.serialize(value).replaceAll("\\R", " ");
+        int budget = 138 - buttonWidth(plain.serialize(slot) + " ");
+        if (buttonWidth(text) <= budget) return text;
+        int end = text.indexOf(' ') + 1; // Always keep the count.
+        budget -= buttonWidth(text.substring(0, end) + "...");
+        while (end < text.length()) {
+            int cp = text.codePointAt(end);
+            budget -= advance(cp);
+            if (budget < 0) break;
+            end += Character.charCount(cp);
+        }
+        return text.substring(0, end) + "...";
+    }
+
+    private static int buttonWidth(String text) {
+        return text.codePoints().map(EquipmentPanel::advance).sum();
+    }
+
+    // Vanilla glyph advances including spacing. Reserve a full cell for unknown Unicode glyphs.
+    private static int advance(int cp) {
+        return switch (cp) {
+            case '!', '.', ',', ':', ';', 'i', '|', '\'' -> 2;
+            case 'l', '`' -> 3;
+            case ' ', '"', '(', ')', '*', 'I', '[', ']', 't', '{', '}' -> 4;
+            case '<', '>', 'f', 'k' -> 5;
+            case '@', '~' -> 7;
+            default -> cp < 128 ? 6 : 9;
+        };
     }
 
     private static Text fit(BuildScope scope, Text text, FontSize size, int width) {

@@ -52,7 +52,62 @@ class ArmorseeConservationTest {
     // MockBukkit has no CraftItemStack delegate for Paper tooltip computation.
     private org.mockito.MockedStatic<EquipmentPanel> stubPaperTooltip() {
         return mockStatic(EquipmentPanel.class, invocation -> invocation.getMethod().getName().equals("tooltip")
-                ? List.of(Component.text("Native lore")) : invocation.callRealMethod());
+                ? nativeLines(invocation.getArgument(0)) : invocation.callRealMethod());
+    }
+
+    private static List<Component> nativeLines(ItemStack stack) {
+        var meta = stack.getItemMeta();
+        var name = meta.customName() != null ? meta.customName() : Component.translatable(stack.getType().translationKey());
+        var styled = Component.empty().append(name).color(net.kyori.adventure.text.format.NamedTextColor.GOLD);
+        return meta.isUnbreakable() ? List.of(styled, Component.translatable("item.unbreakable"))
+                : List.of(styled, Component.text("Native lore"));
+    }
+
+    @Test
+    void longDecoratedCatalogStillBuildsAllRows(ServerMock server) {
+        var p = server.addPlayer();
+        var layout = EquipmentPanel.draw(messages, p, Text.of(messages.key("essentials.armorsee.none")), p.getInventory());
+        var value = Component.text("Very long\ncaption ".repeat(50))
+                .decorate(net.kyori.adventure.text.format.TextDecoration.UNDERLINED)
+                .color(net.kyori.adventure.text.format.NamedTextColor.GOLD);
+        var scope = TestLayout.scope(layout, p.locale(), text -> text instanceof Text.Translated
+                ? value : messages.render(text, p));
+        var root = (Node.Stack<?>) ((UiComponent<?>) layout.root()).build(scope);
+        assertThat(root.layers().stream().filter(layer -> layer.child() instanceof Node.Target<?>)).hasSize(6);
+        assertThat(((Choice<?>) layout.fallback()).options()).hasSize(5);
+    }
+
+    @Test
+    void shieldAndBundle(ServerMock server) {
+        for (var type : Material.values()) {
+            if (!type.isLegacy() && type.isItem()) {
+                var icon = EquipmentPanel.icon(type);
+                assertThat(icon.isItem()).isTrue();
+                assertThat(icon.name()).matches(".*_(HELMET|CHESTPLATE|LEGGINGS|BOOTS)|BUNDLE|ENCHANTED_BOOK|PAPER");
+            }
+        }
+        var p = server.addPlayer();
+        var shield = new ItemStack(Material.SHIELD);
+        shield.editMeta(meta -> {
+            meta.customName(Component.text("Sentinel"));
+            meta.setUnbreakable(true);
+        });
+        var bag = new ItemStack(Material.BUNDLE);
+        bag.editMeta(org.bukkit.inventory.meta.BundleMeta.class, meta -> meta.addItem(new ItemStack(Material.APPLE, 7)));
+        p.getInventory().setHelmet(shield);
+        p.getInventory().setItemInOffHand(bag);
+        try (var ignored = stubPaperTooltip()) {
+            var layout = EquipmentPanel.draw(messages, p, Text.plain("Gear"), p.getInventory());
+            var plain = (Choice<?>) layout.fallback();
+            var scope = TestLayout.scope(layout, p.locale(), text -> messages.render(text, p));
+            assertThat(scope.plain(plain.options().getFirst().tooltip())).containsOnlyOnce("Sentinel")
+                    .doesNotContain("item.unbreakable");
+            assertThat(scope.plain(plain.options().getLast().tooltip())).contains("×7", "apple");
+            var root = (Node.Stack<?>) ((UiComponent<?>) layout.root()).build(scope);
+            var row = (Node.Target<?>) root.layers().get(4).child();
+            assertThat(((Node.Stack<?>) row.child()).layers()).anyMatch(layer -> layer.child() instanceof Node.Icon<?> icon
+                    && icon.icon().equals(UiIcon.item(Material.PAPER)));
+        }
     }
 
     @Test

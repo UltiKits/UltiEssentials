@@ -11,6 +11,7 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.BundleMeta;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 
@@ -83,7 +84,11 @@ final class EquipmentPanel {
         String name = custom == null ? "" : PlainTextComponentSerializer.plainText().serialize(custom);
         if (name.isBlank()) name = stack.getType().name().toLowerCase(Locale.ROOT).replace('_', ' ');
         String count = "×" + stack.getAmount() + " ";
-        var hint = Component.text().content(count).append(Component.translatable(stack.getType().translationKey()));
+        var lines = tooltip(stack, viewer);
+        // Paper prefixes visible tooltips with a styled name. Hidden tooltips can still carry an operator warning.
+        boolean named = !lines.isEmpty() && !meta.isHideTooltip();
+        var hint = Component.text().content(count).append(named && custom == null
+                ? lines.getFirst() : Component.translatable(stack.getType().translationKey()));
         if (custom != null) hint.appendNewline().append(custom);
         if (meta instanceof Damageable damage) {
             int max = damage.hasMaxDamage() ? damage.getMaxDamage() : stack.getType().getMaxDurability();
@@ -100,12 +105,31 @@ final class EquipmentPanel {
             book.getStoredEnchants().forEach((e, level) -> enchantments.add(e.displayName(level)));
         }
         enchantments.forEach(line -> hint.appendNewline().append(line));
-        for (var line : tooltip(stack, viewer)) {
+        if (meta instanceof BundleMeta bundle && !meta.isHideTooltip()) {
+            // Bundle previews are rendered separately from Paper's text lines.
+            for (ItemStack item : bundle.getItems()) {
+                hint.appendNewline().append(Component.text("  ×" + item.getAmount() + " "))
+                        .append(Component.translatable(item.getType().translationKey()));
+                var inner = item.getItemMeta().customName();
+                if (inner != null) hint.appendSpace().append(inner);
+            }
+        }
+        for (int i = named ? 1 : 0; i < lines.size(); i++) {
+            var line = lines.get(i);
             if (enchantments.contains(line)) continue;
-            if (line.equals(custom) || line.equals(Component.translatable(stack.getType().translationKey()))) continue;
+            if (meta.isUnbreakable() && line instanceof net.kyori.adventure.text.TranslatableComponent translated
+                    && translated.key().equals("item.unbreakable")) continue;
             hint.appendNewline().append(line);
         }
-        return new Row(slot, stack.getType(), Text.plain(count + name), Text.literal(hint.build()));
+        return new Row(slot, icon(stack.getType()), Text.plain(count + name), Text.literal(hint.build()));
+    }
+
+    // Only use static sprites in the 16px column. Smaller dynamic icons snap to a different baseline.
+    static Material icon(Material type) {
+        String id = type.name();
+        return id.endsWith("_HELMET") || id.endsWith("_CHESTPLATE") || id.endsWith("_LEGGINGS")
+                || id.endsWith("_BOOTS") || type == Material.BUNDLE || type == Material.ENCHANTED_BOOK
+                ? type : Material.PAPER;
     }
 
     static List<Component> tooltip(ItemStack stack, Player viewer) {

@@ -5,10 +5,33 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [5.1.0] - 2027-01-01
 
-- `/armorsee` labels all five equipment positions and marks missing items as “None”. Hover over an item for details. Clients without dialog support keep the read-only chest.
-- `/armorsee` 的只读面板会标明五个装备位置，空位显示“无”。悬停可查看物品详情。不支持对话框的客户端仍使用只读箱子。
+Requires UltiTools-API 7.15.0 or later. To upgrade from 5.0.0, stop the server, back up your settings and data, replace the UltiEssentials JAR and start the server. No settings or saved data need to change. For earlier versions, read the 5.0.0 section first.
+
+The read-only `/armorsee` panel now labels all five equipment slots and shows “None” for empty slots. Hover over an item for details. If the dialog cannot open, a read-only chest opens instead.
+
+### Known limitations
+
+The `/armorsee` panel currently shows English names for items without custom names. Hover over an item to see its name in your client’s language.
+
+### New translation keys
+
+`essentials.armorsee.helmet`, `essentials.armorsee.chestplate`, `essentials.armorsee.leggings`, `essentials.armorsee.boots`, `essentials.armorsee.offhand`, `essentials.armorsee.none`, `essentials.armorsee.durability`, `essentials.armorsee.unbreakable`
+
+### 中文
+
+需要 UltiTools-API 7.15.0 或更高版本。从 5.0.0 升级时，请停服、备份设置和数据、替换 UltiEssentials JAR，然后启动服务器。设置和已保存的数据无需改动。从更早版本升级请先阅读 5.0.0 一节。
+
+`/armorsee` 只读面板现在会标明五个装备位置，空位显示“无”。悬停可查看物品详情。对话框打不开时改用只读箱子。
+
+### 已知限制
+
+`/armorsee` 面板中没有自定义名称的物品暂时显示英文名。悬停可查看玩家客户端语言对应的物品名。
+
+### 新增翻译键
+
+`essentials.armorsee.helmet`, `essentials.armorsee.chestplate`, `essentials.armorsee.leggings`, `essentials.armorsee.boots`, `essentials.armorsee.offhand`, `essentials.armorsee.none`, `essentials.armorsee.durability`, `essentials.armorsee.unbreakable`
 
 ## [5.0.0] - 2026-12-31
 

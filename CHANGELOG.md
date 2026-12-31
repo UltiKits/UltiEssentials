@@ -5,17 +5,47 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [5.0.0] - 2026-12-31
 
-Requires UltiTools-API 7.15.0 or later. No configuration or stored data changes are needed.
+Requires UltiTools-API 7.15.0 or later. Upgrade the framework first, then stop the server, back up your settings and data, replace the UltiEssentials JAR and start the server. No settings or saved data need to change for this update. If upgrading from before 4.0.0, first read the sections below for versions newer than yours, in order.
 
-- Select a home or accessible warp directly from `/homes` or `/warps`. The lists use a plain dialog without the panel pack and chat when dialogs are unavailable.
-- 需要 UltiTools-API 7.15.0 或更高版本，无需修改配置或数据。可在 `/homes` 和 `/warps` 中选择目的地传送。未装材质包时显示普通对话框，不支持对话框时保留聊天列表。
+1. [2.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#400---2026-12-24)
 
-- If this is your first module with panels, after the first panel request eligible players may see an optional resource pack prompt on subsequent joins. Set the framework’s `dialog-panel.mode` to `"off"` to disable panels and the prompt.
-- 如果这是服务器首个使用组件页的模块，首次请求组件页后，符合条件的玩家再次进服时可能看到可选材质包提示。将框架的 `dialog-panel.mode` 设为 `"off"` 可关闭组件页和提示。
-- For custom translations, dialogs use `essentials.destinations.{warps,count,limit,previous,next,close,hint,failed}`. Changes to `essentials.homes.{layout,entry}` and `essentials.warps.{header,entry,total}` apply only to chat.
-- 自定义翻译时，对话框使用 `essentials.destinations.{warps,count,limit,previous,next,close,hint,failed}`。修改 `essentials.homes.{layout,entry}` 和 `essentials.warps.{header,entry,total}` 只影响聊天列表。
+### Choosing a destination
+
+- In `/homes` and `/warps`, click a home or a warp you can access to teleport. Each page shows up to eight destinations. Hover to see the full name, world and coordinates. If dialogs are unavailable, the list appears in chat.
+- Clicks call the teleport service directly. If another plugin restricts travel by blocking commands, have it check teleport events too. As in previous versions, revoking permission after the countdown starts does not cancel the teleport ([#166](https://github.com/UltiKits/UltiEssentials/issues/166)).
+
+### Optional resource pack
+
+If this is your first module with panels, eligible players may see a resource pack prompt on later joins after the first panel request. Players who decline can still use plain dialogs. Set `dialog-panel.mode` to `"off"` in the framework configuration to disable both panels and the prompt.
+
+### Custom translations
+
+Dialogs use `essentials.destinations.{warps,count,limit,previous,next,close,hint,failed}`. Changes to `essentials.homes.{layout,entry}` and `essentials.warps.{header,entry,total}` affect only chat lists.
+
+### 升级说明
+
+需要 UltiTools-API 7.15.0 或更高版本。请先升级框架，再停服、备份配置和数据、替换 UltiEssentials 的 JAR，然后启动服务器。本次升级无需修改配置或已保存的数据。从 4.0.0 以前的版本升级时，请先按顺序阅读下列更新日志中比当前版本新的各节。
+
+1. [2.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiEssentials/blob/v5.0.0/CHANGELOG.md#400---2026-12-24)
+
+### 选择传送目的地
+
+- 在 `/homes` 或 `/warps` 中点击家或有权访问的传送点即可传送。每页最多显示 8 个目的地，悬停可查看完整名称、世界和坐标。不支持对话框时，列表会显示在聊天栏中。
+- 点击目的地会直接调用传送服务。如果其他插件通过拦截命令限制传送，请让它同时检查传送事件。与以前的版本一样，倒计时开始后撤销权限不会取消传送（[#166](https://github.com/UltiKits/UltiEssentials/issues/166)）。
+
+### 可选材质包
+
+如果这是服务器首个使用组件页的模块，首次请求组件页后，符合条件的玩家再次进服时可能看到材质包提示。拒绝后仍可使用普通对话框。将框架配置中的 `dialog-panel.mode` 设为 `"off"` 即可关闭组件页和提示。
+
+### 自定义翻译
+
+对话框使用 `essentials.destinations.{warps,count,limit,previous,next,close,hint,failed}`。修改 `essentials.homes.{layout,entry}` 和 `essentials.warps.{header,entry,total}` 只影响聊天列表。
 
 ## [4.0.2] - 2026-12-25
 

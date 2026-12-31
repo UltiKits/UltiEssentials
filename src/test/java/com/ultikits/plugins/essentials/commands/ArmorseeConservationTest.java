@@ -152,6 +152,23 @@ class ArmorseeConservationTest {
     }
 
     @ParameterizedTest
+    @CsvSource({",enchanted book", "WWWWWWWWWWWWWt,WWWWWWWWWWWWWt", "WWWWWWWWWWWWWf,WWWWWWWWWWWW..."})
+    void plainOffHandBoundary(String custom, String expected, ServerMock server) {
+        // "Off hand ×1 " takes 64px. Thirteen Ws plus t or f bring the label to 146 or 147px.
+        var p = server.addPlayer();
+        p.setLocale(java.util.Locale.ENGLISH);
+        var book = new ItemStack(Material.ENCHANTED_BOOK);
+        if (custom != null) book.editMeta(meta -> meta.customName(Component.text(custom)));
+        p.getInventory().setItemInOffHand(book);
+        try (var ignored = stubPaperTooltip()) {
+            var layout = EquipmentPanel.draw(messages, p, Text.plain("Gear"), p.getInventory());
+            var option = ((Choice<?>) layout.fallback()).options().getLast();
+            var scope = TestLayout.scope(layout, p.locale(), text -> messages.render(text, p));
+            assertThat(scope.plain(option.label())).isEqualTo("Off hand ×1 " + expected);
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"en,Chestplate,W,6", "zh,胸甲,铠,9", "en,Chestplate,i,2"})
     void plainWidth(String language, String slot, String glyph, int advance, ServerMock server) {
         var p = server.addPlayer();

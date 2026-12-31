@@ -80,11 +80,11 @@ final class EquipmentPanel {
         return component.children(component.children().stream().map(EquipmentPanel::drawable).toList());
     }
 
-    // Plain single-column buttons are 150px wide. Leave 6px at either edge.
+    // Plain single-column buttons are 150px wide. AbstractButton reserves 2px at either edge.
     private static String buttonValue(Component slot, Component value) {
         var plain = PlainTextComponentSerializer.plainText();
         String text = plain.serialize(value).replaceAll("\\R", " ");
-        int budget = 138 - buttonWidth(plain.serialize(slot) + " ");
+        int budget = 146 - buttonWidth(plain.serialize(slot) + " ");
         if (buttonWidth(text) <= budget) return text;
         int end = text.indexOf(' ') + 1; // Always keep the count.
         budget -= buttonWidth(text.substring(0, end) + "...");
@@ -109,6 +109,7 @@ final class EquipmentPanel {
             case ' ', '"', '(', ')', '*', 'I', '[', ']', 't', '{', '}' -> 4;
             case '<', '>', 'f', 'k' -> 5;
             case '@', '~' -> 7;
+            case '×' -> 6;
             default -> cp < 128 ? 6 : 9;
         };
     }

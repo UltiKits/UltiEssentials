@@ -51,15 +51,17 @@ final class Valley {
                     int accent = home ? APRICOT : LIME;
                     p.tile(0, 0, 288, 26, home ? 0x493144 : 0x293f40);
                     p.canvas.at(6, 5, Node.icon(UiIcon.item(home ? Material.OAK_DOOR : Material.MAP), 16));
-                    int end = 281 - scope.width(count, BODY, false);
-                    if (end >= 186 && scope.width(title, TITLE, true) < 80) p.canvas.at(108, 0, home ? CABIN : SIGN);
-                    p.label(27, 8, title, TITLE, WHITE, true);
-                    p.label(end, 10, count, BODY, accent, false);
+                    Text badge = p.caption(count, 120, BODY, false);
+                    int end = 281 - scope.width(badge, BODY, false);
+                    Text heading = p.caption(title, end - 33, TITLE, true);
+                    if (end >= 186 && scope.width(heading, TITLE, true) < 80) p.canvas.at(108, 0, home ? CABIN : SIGN);
+                    p.label(27, 8, heading, TITLE, WHITE, true);
+                    p.label(end, 10, badge, BODY, accent, false);
                     p.rect(1, 25, 286, 1, accent);
                     p.rect(1, 24, 38, 1, accent);
-                    if (cards.isEmpty()) p.center(53, empty, MUTED);
+                    if (cards.isEmpty()) p.center(53, empty, 276);
                     for (int i = 0; i < cards.size(); i++) p.card(i, cards.size() == 1 ? 288 : 142, cards.get(i), accent);
-                    if (total > 1) p.center(146, number, MUTED);
+                    if (total > 1) p.center(146, number, 108);
                     if (page > 1) p.button(0, prev, "previous", page - 1);
                     if (page < total) p.button(202, next, "next", page + 1);
                     return p.canvas.build();
@@ -74,19 +76,20 @@ final class Valley {
             c.rect(4, 9, 4, 6, 0xffdb87);
             c.rect(5, 10, 2, 2, INK);
         }
-        String name = clean(card.action.name());
+        String name = card.action.name();
         FontSize size = scope.width(Text.plain(name), MEDIUM, true) <= width - 18 ? MEDIUM : SMALL;
         c.label(12, size == SMALL ? 5 : 3, fit(name, width - 18, size, true), size, WHITE, true);
         Text coordinates = Text.plain(card.xyz);
         int split = width - 6 - scope.width(coordinates, SMALL, false);
-        c.label(12, 14, fit(clean(card.world), split - 16, SMALL, false), SMALL, MUTED, false);
+        c.label(12, 14, fit(card.world, split - 16, SMALL, false), SMALL, MUTED, false);
         c.label(split, 14, coordinates, SMALL, MUTED, false);
         canvas.at(index % 2 * 146, 31 + index / 2 * 27, Node.<Action>target(Text.plain(name), card.action,
                 c.canvas.build()).key("go-" + card.action.id() + "-" + index).hint(card.hint));
     }
 
-    private String clean(String value) {
-        return value.replaceAll("(?i)[&§](?:#[0-9a-f]{6}|[0-9a-fk-orx])", "").replaceAll("\\R", " ");
+    private Text caption(Text text, int width, FontSize size, boolean bold) {
+        String value = scope.plain(text).replaceAll("(?i)[&§](?:#[0-9a-f]{6}|[0-9a-fk-orx])", "").replaceAll("\\R", " ");
+        return fit(value, width, size, bold);
     }
 
     private Text fit(String value, int width, FontSize size, boolean bold) {
@@ -105,12 +108,14 @@ final class Valley {
         b.tile(0, 0, 86, 18, 0x0d1120);
         b.tile(0, 0, 86, 16, 0x38435c);
         b.rect(2, 0, 82, 1, 0x57647d);
-        b.label((86 - scope.width(text, BODY, false)) / 2, 5, text, BODY, WHITE, false);
-        canvas.at(x, 141, Node.<Action>target(text, new Page(page), b.canvas.build()).key(key));
+        Text caption = caption(text, 78, BODY, false);
+        b.label((86 - scope.width(caption, BODY, false)) / 2, 5, caption, BODY, WHITE, false);
+        canvas.at(x, 141, Node.<Action>target(caption, new Page(page), b.canvas.build()).key(key));
     }
 
-    private void center(int y, Text text, int color) {
-        label((288 - scope.width(text, BODY, false)) / 2, y, text, BODY, color, false);
+    private void center(int y, Text source, int width) {
+        Text text = caption(source, width, BODY, false);
+        label((288 - scope.width(text, BODY, false)) / 2, y, text, BODY, MUTED, false);
     }
 
     private void label(int x, int y, Text text, FontSize size, int color, boolean bold) {

@@ -12,6 +12,11 @@ Requires UltiTools-API 7.15.0 or later. No configuration or stored data changes 
 - Select a home or accessible warp directly from `/homes` or `/warps`. The lists use a plain dialog without the panel pack and chat when dialogs are unavailable.
 - 需要 UltiTools-API 7.15.0 或更高版本，无需修改配置或数据。可在 `/homes` 和 `/warps` 中选择目的地传送。未装材质包时显示普通对话框，不支持对话框时保留聊天列表。
 
+- If this is your first module with panels, after the first panel request eligible players may see an optional resource pack prompt on subsequent joins. Set the framework’s `dialog-panel.mode` to `"off"` to disable panels and the prompt.
+- 如果这是服务器首个使用组件页的模块，首次请求组件页后，符合条件的玩家再次进服时可能看到可选材质包提示。将框架的 `dialog-panel.mode` 设为 `"off"` 可关闭组件页和提示。
+- For custom translations, dialogs use `essentials.destinations.{warps,count,limit,previous,next,close,hint,failed}`. Changes to `essentials.homes.{layout,entry}` and `essentials.warps.{header,entry,total}` apply only to chat.
+- 自定义翻译时，对话框使用 `essentials.destinations.{warps,count,limit,previous,next,close,hint,failed}`。修改 `essentials.homes.{layout,entry}` 和 `essentials.warps.{header,entry,total}` 只影响聊天列表。
+
 ## [4.0.2] - 2026-12-25
 
 Requires UltiTools-API 7.8.0 or later. To update from 4.0.1, replace the module JAR and restart the server; no configuration or data changes are needed. When updating from an older version, first read each of these changelog sections that is newer than your version, in this order:

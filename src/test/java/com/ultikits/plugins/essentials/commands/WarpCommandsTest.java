@@ -51,12 +51,18 @@ class WarpCommandsTest {
     @Autowired private DelWarpCommand delete;
 
     private PlayerMock player;
+    @Autowired private DestinationPages browser;
+    private com.ultikits.ultitools.ui.UiService original;
+    private ServerMock host;
     private Plugin framework;
     private Location destination;
     private Location origin;
 
     @BeforeEach
     void setUp(ServerMock server) {
+        host = server;
+        original = browser.ui;
+        browser.ui = DestinationTest.unsupported();
         player = server.addPlayer();
         player.setLocale(Locale.ENGLISH);
         framework = server.getPluginManager().getPlugin("UltiTools");
@@ -71,6 +77,7 @@ class WarpCommandsTest {
 
     @AfterEach
     void cleanUp() {
+        browser.ui = original;
         config.setWarpEnabled(true);
         config.setWarpTeleportWarmup(0);
         warps.getAllWarps().forEach(record -> warps.deleteWarp(record.getName()));
@@ -187,10 +194,12 @@ class WarpCommandsTest {
         expect("essentials.warp.no_permission");
         assertThat(player.getLocation()).isEqualTo(origin);
         run("warps");
+        DestinationTest.settle(host);
         expect("essentials.warps.empty");
 
         player.addAttachment(framework, "example.warp.vault", true);
         run("warps");
+        DestinationTest.settle(host);
         expect("essentials.warps.header");
         entry("vault", Text.of(messages.key("essentials.warps.entry_access"),
                 Arg.text("label", Text.of(messages.key("essentials.warps.permission_required")))));
@@ -205,6 +214,7 @@ class WarpCommandsTest {
         seed("square");
 
         run("warplist");
+        DestinationTest.settle(host);
 
         expect("essentials.warps.header");
         entry("square", Text.plain(""));

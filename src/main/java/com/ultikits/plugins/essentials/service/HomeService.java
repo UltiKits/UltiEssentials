@@ -268,6 +268,11 @@ public class HomeService {
      * @return result of the operation
      */
     public TeleportResult teleportToHome(Player player, String name) {
+        return teleportResolvedHome(player, () -> getHome(player.getUniqueId(), name.toLowerCase().trim()));
+    }
+
+    /** The page supplies a freshly queried record. All Bukkit checks stay on the player thread. */
+    public TeleportResult teleportResolvedHome(Player player, java.util.function.Supplier<HomeData> lookup) {
         if (!config.isHomeEnabled()) {
             return TeleportResult.DISABLED;
         }
@@ -277,7 +282,7 @@ public class HomeService {
             return TeleportResult.ALREADY_TELEPORTING;
         }
         
-        HomeData home = getHome(player.getUniqueId(), name.toLowerCase().trim());
+        HomeData home = lookup.get();
         if (home == null) {
             return TeleportResult.NOT_FOUND;
         }

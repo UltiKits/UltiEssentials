@@ -22,6 +22,8 @@ import java.util.List;
 @CmdExecutor(alias = {"homes", "homelist"}, permission = "ultiessentials.homes", description = "essentials.command.homes.description")
 public class HomesCommand extends BaseEssentialsCommand {
     
+    @Autowired private DestinationPages pages;
+
     @Autowired
     private HomeService homeService;
     
@@ -38,7 +40,10 @@ public class HomesCommand extends BaseEssentialsCommand {
             return;
         }
         
-        List<HomeData> homes = homeService.getHomes(player.getUniqueId());
+        pages.homes(player, rows -> chat(player, rows));
+    }
+
+    private void chat(Player player, List<HomeData> homes) {
         int maxHomes = homeService.getMaxHomes(player);
         
         messages.send(player, messages.key("essentials.homes.layout"),

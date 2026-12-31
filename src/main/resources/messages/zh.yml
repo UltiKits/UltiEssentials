@@ -428,3 +428,12 @@ essentials.config.spawn.spawn.teleport-on-first-join: "首次加入时传送到�
 essentials.config.spawn.spawn.teleport-on-respawn: "重生时传送到出生点"
 essentials.config.tabbar.tabbar.header: "Tab 栏头部"
 essentials.config.tabbar.tabbar.footer: "Tab 栏底部，支持 %online% %max% 变量"
+
+essentials.destinations.warps: "地标点"
+essentials.destinations.count: "可用 <count:'0'> 个"
+essentials.destinations.limit: "<count:'0'>/<max>"
+essentials.destinations.previous: "上一页"
+essentials.destinations.next: "下一页"
+essentials.destinations.failed: "无法加载目的地，请重试。"
+essentials.destinations.hint: "传送至 <name> · <location><access>"
+essentials.destinations.close: "关闭"

@@ -3,7 +3,6 @@ package com.ultikits.plugins.essentials.commands;
 import com.ultikits.plugins.essentials.entity.WarpData;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Text;
-import com.ultikits.plugins.essentials.service.WarpService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
 import org.bukkit.command.CommandSender;
@@ -27,12 +26,15 @@ import java.util.List;
 )
 public class WarpsCommand extends BaseEssentialsCommand {
     
-    @Autowired
-    private WarpService warpService;
+    @Autowired private DestinationPages pages;
+
     
     @CmdMapping(format = "")
     public void listWarps(@CmdSender Player player) {
-        List<WarpData> accessibleWarps = warpService.getAccessibleWarps(player);
+        pages.warps(player, rows -> chat(player, rows));
+    }
+
+    private void chat(Player player, List<WarpData> accessibleWarps) {
         
         if (accessibleWarps.isEmpty()) {
             messages.send(player, messages.key("essentials.warps.empty"));

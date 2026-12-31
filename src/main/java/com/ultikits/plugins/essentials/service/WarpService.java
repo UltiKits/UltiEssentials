@@ -182,6 +182,11 @@ public class WarpService {
      * @return result of the operation
      */
     public TeleportResult teleportToWarp(Player player, String name) {
+        return teleportResolvedWarp(player, () -> getWarp(name.toLowerCase().trim()));
+    }
+
+    /** The page supplies a freshly queried record. All Bukkit checks stay on the player thread. */
+    public TeleportResult teleportResolvedWarp(Player player, java.util.function.Supplier<WarpData> lookup) {
         if (!config.isWarpEnabled()) {
             return TeleportResult.DISABLED;
         }
@@ -191,7 +196,7 @@ public class WarpService {
             return TeleportResult.ALREADY_TELEPORTING;
         }
         
-        WarpData warp = getWarp(name.toLowerCase().trim());
+        WarpData warp = lookup.get();
         if (warp == null) {
             return TeleportResult.NOT_FOUND;
         }

@@ -5,6 +5,7 @@ import com.ultikits.plugins.essentials.entity.WarpData;
 import com.ultikits.plugins.essentials.enums.TeleportResult;
 import com.ultikits.plugins.essentials.service.WarpService;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.annotations.command.*;
 import com.ultikits.ultitools.text.Arg;
 import org.bukkit.command.CommandSender;
@@ -36,6 +37,10 @@ public class WarpCommand extends BaseEssentialsCommand {
     public void warp(@CmdSender Player player, @CmdParam("name") String name) {
         TeleportResult result = warpService.teleportToWarp(player, name);
         
+        report(messages, player, name, result);
+    }
+
+    static void report(Messages messages, Player player, String name, TeleportResult result) {
         switch (result) {
             case CANCELLED:
                 messages.send(player, messages.key("essentials.teleport.failed"));

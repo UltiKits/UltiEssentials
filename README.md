@@ -1,16 +1,19 @@
 # UltiEssentials
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.8.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.15.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
 
-Requires **UltiTools-API 7.8.0 or later**. If installed, use **PlaceholderAPI 2.12.3 or newer**.
+Requires **UltiTools-API 7.15.0 or later**. If installed, use **PlaceholderAPI 2.12.3 or newer**.
 
-需要 **UltiTools-API 7.8.0 或更高版本**。如安装 PlaceholderAPI，请使用 **2.12.3 或更高版本**。
+需要 **UltiTools-API 7.15.0 或更高版本**。如安装 PlaceholderAPI，请使用 **2.12.3 或更高版本**。
 
 UltiEssentials 是基于 UltiTools-API 框架开发的服务器基础功能插件模块，提供了常用的传送、玩家状态、管理员工具和服务器自定义功能。
 
 ## ✨ 功能特性
 
 ### 🚀 传送功能
+
+在 `/homes` 或 `/warps` 中点击目的地即可传送，每页最多 8 项。悬停查看完整名称、世界和坐标。传送权限、等待时间和移动取消规则与 `/home <名称>`、`/warp <名称>` 相同。未安装材质包时使用普通对话框，不支持对话框时显示聊天列表。
+
 
 | 命令 | 描述 | 权限 |
 |------|------|------|
@@ -129,7 +132,7 @@ The sidebar is drawn on a private scoreboard this module assigns to each player 
 
 ## 📦 安装
 
-1. 确保服务器已安装 [UltiTools-API](https://github.com/UltiKits/UltiTools-Reborn) 7.8.0 或更高版本。
+1. 确保服务器已安装 [UltiTools-API](https://github.com/UltiKits/UltiTools-Reborn) 7.15.0 或更高版本。
 2. 将 UltiEssentials 的 JAR 放入 `plugins/UltiTools/plugins/` 目录。
 3. 重启服务器（`/ul reload` 只重载配置，不会加载新的模块 jar）
 

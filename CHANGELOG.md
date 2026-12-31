@@ -5,6 +5,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+Requires UltiTools-API 7.15.0 or later. No configuration or stored data changes are needed.
+
+- Select a home or accessible warp directly from `/homes` or `/warps`. The lists use a plain dialog without the panel pack and chat when dialogs are unavailable.
+- 需要 UltiTools-API 7.15.0 或更高版本，无需修改配置或数据。可在 `/homes` 和 `/warps` 中选择目的地传送。未装材质包时显示普通对话框，不支持对话框时保留聊天列表。
+
 ## [4.0.2] - 2026-12-25
 
 Requires UltiTools-API 7.8.0 or later. To update from 4.0.1, replace the module JAR and restart the server; no configuration or data changes are needed. When updating from an older version, first read each of these changelog sections that is newer than your version, in this order:

@@ -428,3 +428,12 @@ essentials.config.spawn.spawn.teleport-on-first-join: "Teleport to the spawn on 
 essentials.config.spawn.spawn.teleport-on-respawn: "Teleport to the spawn on respawn"
 essentials.config.tabbar.tabbar.header: "Tab list header"
 essentials.config.tabbar.tabbar.footer: "Tab list footer; supports the %online% and %max% variables"
+
+essentials.destinations.warps: "Warps"
+essentials.destinations.count: "<count:'0'> available"
+essentials.destinations.limit: "<count:'0'>/<max>"
+essentials.destinations.previous: "Previous"
+essentials.destinations.next: "Next"
+essentials.destinations.failed: "Could not load destinations. Try again."
+essentials.destinations.hint: "Teleport to <name> · <location><access>"
+essentials.destinations.close: "Close"

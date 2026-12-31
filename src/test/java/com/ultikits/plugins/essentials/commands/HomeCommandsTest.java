@@ -40,11 +40,17 @@ class HomeCommandsTest {
     @Autowired private Messages messages;
 
     private PlayerMock player;
+    @Autowired private DestinationPages browser;
+    private com.ultikits.ultitools.ui.UiService original;
+    private ServerMock host;
     private Location destination;
     private Location elsewhere;
 
     @BeforeEach
     void setUp(ServerMock server) {
+        host = server;
+        original = browser.ui;
+        browser.ui = DestinationTest.unsupported();
         player = server.addPlayer();
         player.setLocale(Locale.ENGLISH);
         var framework = server.getPluginManager().getPlugin("UltiTools");
@@ -60,6 +66,7 @@ class HomeCommandsTest {
 
     @AfterEach
     void cleanUp() {
+        browser.ui = original;
         config.setHomeEnabled(true);
         config.setHomeTeleportWarmup(0);
         for (HomeData home : homes.getHomes(player.getUniqueId())) {
@@ -163,6 +170,7 @@ class HomeCommandsTest {
         }
 
         run("homes");
+        DestinationTest.settle(host);
 
         expect("essentials.homes.layout", Arg.text("title", Text.of(messages.key("essentials.homes.header"))),
                 Arg.number("count", count), Arg.number("max", 3));
@@ -194,6 +202,7 @@ class HomeCommandsTest {
         assertThat(plain(player.nextComponentMessage())).isEqualTo(count);
 
         run("homes");
+        DestinationTest.settle(host);
         assertThat(plain(player.nextComponentMessage())).isEqualTo(header);
     }
 

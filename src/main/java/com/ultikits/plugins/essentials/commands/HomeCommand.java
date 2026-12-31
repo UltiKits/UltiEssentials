@@ -6,6 +6,7 @@ import com.ultikits.plugins.essentials.entity.HomeData;
 import com.ultikits.plugins.essentials.enums.TeleportResult;
 import com.ultikits.plugins.essentials.service.HomeService;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.annotations.command.*;
 import org.bukkit.entity.Player;
 import org.bukkit.command.CommandSender;
@@ -64,7 +65,7 @@ public class HomeCommand extends BaseEssentialsCommand {
             result = homeService.teleportToHome(player, homes.get(0).getName());
         }
         
-        handleTeleportResult(player, result);
+        report(messages, player, result);
     }
     
     /**
@@ -78,10 +79,10 @@ public class HomeCommand extends BaseEssentialsCommand {
         }
         
         TeleportResult result = homeService.teleportToHome(player, name);
-        handleTeleportResult(player, result);
+        report(messages, player, result);
     }
     
-    private void handleTeleportResult(Player player, TeleportResult result) {
+    static void report(Messages messages, Player player, TeleportResult result) {
         switch (result) {
             case CANCELLED:
                 messages.send(player, messages.key("essentials.teleport.failed"));

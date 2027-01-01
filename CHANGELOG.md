@@ -7,9 +7,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [5.1.1] - 2027-01-01
 
-Requires UltiTools-API 7.15.0 or later. When a player joins or leaves, everyone online now sees the updated player count in the Tab header and footer. Custom colors and the `%online%` and `%max%` placeholders still work. No configuration changes are needed.
+Requires UltiTools-API 7.15.0 or later. When a player joins or leaves, everyone online now sees the updated player count in the Tab header and footer. Custom colors and the `%online%` and `%max%` placeholders still work. If another plugin manages the Tab header or footer, set `features.tab-bar.enabled` to `false` to prevent UltiEssentials from overwriting it on joins and quits.
 
-需要 UltiTools-API 7.15.0 或更高版本。玩家加入或退出后，所有在线玩家的 Tab 栏页眉和页脚都会刷新人数。自定义颜色、`%online%` 和 `%max%` 占位符照旧生效，无需修改配置。
+需要 UltiTools-API 7.15.0 或更高版本。玩家加入或退出后，所有在线玩家的 Tab 栏页眉和页脚都会刷新人数。自定义颜色、`%online%` 和 `%max%` 占位符照旧生效。如果由其他插件管理 Tab 栏页眉或页脚，请将 `features.tab-bar.enabled` 设为 `false`，避免 UltiEssentials 在玩家进出时覆盖其内容。
 
 ## [5.1.0] - 2027-01-01
 

@@ -6,6 +6,8 @@ import com.ultikits.plugins.essentials.config.TabBarConfig;
 import com.ultikits.plugins.essentials.utils.MessageText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.EventListener;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.Ticks;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import net.kyori.adventure.text.Component;
@@ -14,6 +16,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Listener for customizing player tab list header and footer.
@@ -30,14 +35,39 @@ public class TabBarListener implements Listener {
     @Autowired
     private Messages messages;
 
+    @Autowired
+    private Scheduler scheduler;
+
+    private final AtomicBoolean refreshPending = new AtomicBoolean();
+
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
-        if (!config.isTabBarEnabled()) {
+        scheduleRefresh();
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        scheduleRefresh();
+    }
+
+    private void scheduleRefresh() {
+        if (!config.isTabBarEnabled() || !refreshPending.compareAndSet(false, true)) {
             return;
         }
-
-        Player player = event.getPlayer();
-        updateTabBar(player);
+        // Paper removes quitting players after PlayerQuitEvent. Read the roster once the tick ends.
+        scheduler.global().runLater(Ticks.of(1), () -> {
+            refreshPending.set(false);
+            if (!config.isTabBarEnabled()) {
+                return;
+            }
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                scheduler.entity(player).run(() -> {
+                    if (player.isOnline() && config.isTabBarEnabled()) {
+                        updateTabBar(player);
+                    }
+                });
+            }
+        });
     }
 
     /**

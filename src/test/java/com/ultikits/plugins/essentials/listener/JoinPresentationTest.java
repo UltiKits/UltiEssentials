@@ -77,14 +77,15 @@ class JoinPresentationTest {
     }
 
     @Test
-    void realJoinUpdatesTabImmediatelyThenPrefixAndSidebarAtTheirOwnDelays() {
+    void realJoinUpdatesTabThenPrefixAndSidebarAtTheirOwnDelays() {
         TabPlayer player = join("Presentation");
+        time.advanceTicks(2);
 
         assertThat(player.headers).containsExactly(Component.text("Online: 1/" + server.getMaxPlayers()));
         assertThat(player.footers).containsExactly(Component.text("Players: 1"));
         assertThat(main.getEntryTeam(player.getName())).isNull();
         assertThat(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR)).isNull();
-        time.advanceTicks(9);
+        time.advanceTicks(7);
         assertThat(main.getEntryTeam(player.getName())).isNull();
         time.advanceTicks(1);
         assertThat(main.getEntryTeam(player.getName()).prefix())
@@ -101,6 +102,41 @@ class JoinPresentationTest {
         assertThat(main.getEntryTeam(player.getName())).isNull();
         assertThat(player.getScoreboard()).isSameAs(main);
         assertThat(scoreboards.isEnabled(player)).isFalse();
+    }
+
+    @Test
+    void refreshesEveryoneOncePerBurstAndExcludesDepartedPlayers() {
+        TabPlayer first = join("First");
+        time.advanceTicks(2);
+        TabPlayer second = join("Second");
+        TabPlayer transientPlayer = join("Transient");
+        assertThat(transientPlayer.disconnect()).isTrue();
+        time.advanceTicks(3);
+
+        int max = server.getMaxPlayers();
+        assertThat(first.headers).containsExactly(Component.text("Online: 1/" + max), Component.text("Online: 2/" + max));
+        assertThat(second.headers).containsExactly(Component.text("Online: 2/" + max));
+        assertThat(transientPlayer.headers).isEmpty();
+
+        assertThat(second.disconnect()).isTrue();
+        time.advanceTicks(3);
+        assertThat(first.footers).containsExactly(Component.text("Players: 1"),
+                Component.text("Players: 2"), Component.text("Players: 1"));
+        assertThat(second.footers).containsExactly(Component.text("Players: 2"));
+    }
+
+    @Test
+    void disablingTabSuppressesPendingRefreshAndSubsequentQuits() {
+        TabPlayer first = join("First");
+        time.advanceTicks(2);
+        TabPlayer second = join("Second");
+        config.setTabBarEnabled(false);
+        time.advanceTicks(3);
+        assertThat(second.disconnect()).isTrue();
+        time.advanceTicks(3);
+
+        assertThat(first.footers).containsExactly(Component.text("Players: 1"));
+        assertThat(second.footers).isEmpty();
     }
 
     @ParameterizedTest

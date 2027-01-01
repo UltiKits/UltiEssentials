@@ -244,7 +244,7 @@ UltiEssentials 不再读取 `config/welcome.yml`。入服欢迎、进出服消�
 tabbar:
   header: "&6=== 欢迎来到服务器 ==="
   footer: "&7在线: &e%online%&7/&e%max%"
-  # 玩家加入时设置；只替换 %online% 和 %max%，不支持其他变量
+  # 玩家加入或退出后为所有在线玩家刷新；只替换 %online% 和 %max%，不支持其他变量
 ```
 
 ### 自动回复
